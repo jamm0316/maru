@@ -517,9 +517,9 @@ ipcMain.handle('kidask:form-answer', (e, parentId, kidId, payload) => {
   if (par.id !== S.activeId) return { ok: false, reason: 'inactive' };
   const w = wsOf(kidId);
   if (!w || w.parentId !== par.id || w.done === true || w.fx) return { ok: false, reason: 'stale' };
-  return askAnswerFor(w, payload);
+  const r = askAnswerFor(w, payload); return r.ok ? { ...r, log: require('./children').kidLogOf(par.id) } : r;
 });
-function askAnswerFor(w, payload) {
+function askAnswerFor(w, payload, how) { // how: 하위 세션 질문의 기록 줄에 적을 까닭(child R21c). 없으면 동작으로 정한다
   if (S.picking || S.closing || S.quitAsking || S.restarting || S.openingTodo) return { ok: false, reason: 'busy-ui' };
   const ask = w.ask;
   if (!ask || typeof payload.askId !== 'string' || ask.id !== payload.askId || ASK.askDoneOf(w).includes(ask.id) || w.readOn !== true) return { ok: false, reason: 'stale' };
@@ -537,8 +537,9 @@ function askAnswerFor(w, payload) {
   }
   const done = ASK.askDoneOf(w); done.push(ask.id); while (done.length > ASK.ASK_DONE_MAX) done.shift();
   w.ask = null;
-  const byRead = payload.action === 'answer';
+  const byRead = payload.action === 'answer'; if (byRead) w.saidAt = nowMs; // 카드로 한 답도 사용자의 말이다(child R21b)
   w.askedRec = { id: ask.id, by: byRead ? 'read' : payload.action === 'chat' ? 'chat' : 'terminal', at: nowMs, sid: ask.sid, state: (byRead || payload.action === 'chat') && !ASK.ASK_FAKE() ? 'wait' : 'ok', answers: built ? built.summary : [] }; // wait: 훅이 요청 파일을 지울 때까지 3초 기다린다(askAckPoll)
+  if (payload.action === 'answer' || payload.action === 'chat') require('./children').kidLogForm(w, ask, how || (byRead ? 'answered' : 'skipped'), built ? built.summary : []);
   WS.wsChanged(false);
   return { ok: true };
 }
@@ -584,5 +585,5 @@ ipcMain.handle('files:drop', (e, id, paths) => {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  srcCache, projectsDirs, decisionFs, delay, READY_POLL_MS, agentBusy, termProc, shellFront
+  askAnswerFor, srcCache, projectsDirs, decisionFs, delay, READY_POLL_MS, agentBusy, termProc, shellFront
 });

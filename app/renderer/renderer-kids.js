@@ -64,56 +64,94 @@
   // 지금 보는 작업 공간이 하위 세션인가(세션 간 글이 「마루의 지시」인지 「하위 세션 보고」인지 가른다, child R23)
   function readCurIsKid() { const cur = [...wsList, ...doneList].find((x) => x && x.id === readCurId); return !!(cur && cur.parentId); }
 
-  // ---- 하위 세션 질문 카드: 마루 작업 공간의 하위 세션이 남긴 선택지를 대화 맨 아래(마루의 질문 카드 자리)에 펼친 카드로. 누르면 확인 없이 그 세션에만 보낸다(main 이 보고를 다시 읽어 글을 정한다, child R21) ----
-  let kidAskList = []; let kidAskSeq = 0; let kidAskSig = '';
-  const kidFormEls = new Map(); // 하위 세션 질문 도구 카드(R21a): 항목 id -> 지은 카드
-  const kidAskSent = new Map(); // 보고 이름 -> { label, until }: 보낸 뒤 5초 「답함」 줄
-  const KID_ASK_SHOW = 5;
-  const kidAskBusy = new Set(); // 보내는 중인 보고 이름: 다시 그려도 단추를 꺼 둔다
-  // 작업 공간을 옮기면(readReset) 이전 공간의 카드를 바로 치우고 새 공간 것을 묻는다(다음 3초를 기다리면 잘못 누를 수 있다)
-  function kidAskClear() { kidAskSeq++; kidAskList = []; kidAskSent.clear(); kidAskBusy.clear(); kidFormEls.clear(); kidAskSig = ''; const box = $('read-kidq'); box.replaceChildren(); box.hidden = true; readKidLabs = new Map(); readKidSig = ''; setTimeout(kidAskPoll, 0); }
-  function kidAskRender() {
-    const box = $('read-kidq'); const now = Date.now();
+  // ---- 하위 세션 질문 카드: 마루 작업 공간의 하위 세션이 남긴 선택지를, 물은 시각의 자리에 대화의 한 항목으로 둔다(대화가 이어지면 위로 올라간다, 사용자 결정 2026-12-28). 누르면 확인 없이 그 세션에만 보낸다(main 이 보고를 다시 읽어 글을 정한다, child R21) ----
+  let kidAskList = []; let kidAskLog = []; let kidAskSeq = 0; let kidAskSig = '';
+  const kidAskEls = new Map(); // 항목 id -> { sig, n }: 다시 그려도 같은 노드를 쓴다(보내는 중 표시·이유 줄·글 칸의 포커스를 지킨다)
+  const kidAskSent = new Map(); // 항목 id -> { label, until, at }: 보내지 못했거나 지나간 질문을 5초 알리는 줄(카드가 있던 자리)
+  const kidAskBusy = new Set(); // 보내는 중인 항목 id: 다시 그려도 단추를 꺼 둔다
+  // 작업 공간을 옮기면(readReset) 이전 공간의 카드를 바로 치우고 새 공간 것을 묻는다(다음 3초를 기다리면 잘못 누를 수 있다). 목록의 노드는 readReset 이 이미 비웠다
+  function kidAskClear() { kidAskSeq++; kidAskList = []; kidAskLog = []; kidAskSent.clear(); kidAskBusy.clear(); kidAskEls.clear(); kidAskSig = ''; readKidLabs = new Map(); readKidSig = ''; kidJumpSync(); setTimeout(kidAskPoll, 0); }
+  // 목록이 바뀌었을 때만 대화를 다시 그린다. 자리와 스크롤(맨 아래를 보고 있었으면 따라 내려감)은 readRender 가 정한다
+  function kidAskRender(force) {
+    const now = Date.now(); const ds = force === true ? null : document.getSelection();
     for (const [k, v] of kidAskSent) if (v.until < now) kidAskSent.delete(k);
-    const items = kidAskList.filter((x) => !kidAskSent.has(x.id)); const sent = [...kidAskSent.values()];
-    const sig = JSON.stringify([items.map((x) => x.id), sent.map((x) => x.label), T('read.kidq.title')]);
+    const sig = JSON.stringify([kidAskList.filter((x) => !kidAskSent.has(x.id)).map((x) => x.id), [...kidAskSent.values()].map((x) => x.label), kidAskLog.map((x) => x.id + x.how), T('read.kidq.title')]);
     if (sig === kidAskSig) return;
-    const near = !readEl.hidden && readNearBottom(); // 맨 아래를 보고 있었으면 새 카드가 보이게 내린다
-    const foc = box.contains(document.activeElement) ? document.activeElement : null; // 질문 카드의 글 칸에 쓰던 중이면 다시 그린 뒤 포커스를 돌려준다
-    kidAskSig = sig; box.replaceChildren(); box.hidden = !items.length && !sent.length;
-    for (const k of [...kidFormEls.keys()]) if (!items.some((x) => x.id === k)) kidFormEls.delete(k);
-    for (const s of sent) { const d = el('div', 'read-kidq-done', s.label); d.setAttribute('role', 'status'); box.append(d); }
-    for (const it of items.slice(0, KID_ASK_SHOW)) {
-      if (it.kind === 'form') { let n = kidFormEls.get(it.id); if (!n) { n = kidFormCard(it); kidFormEls.set(it.id, n); } box.append(n); continue; } // 같은 질문의 카드는 다시 짓지 않는다(보내는 중 표시·이유 줄을 지킨다)
-      const c = el('div', 'read-kidq-card'); const head = el('div', 'read-kidq-head');
-      const dot = el('span', 'read-appr-dot'); dot.setAttribute('aria-hidden', 'true');
-      const open = el('button', 'read-kidq-open', T('read.kidq.open')); open.type = 'button';
-      open.addEventListener('click', () => { if (!modalOpen()) window.maru.activateWorkspace(it.ws); });
-      head.append(dot, el('span', 'read-kidq-title', T('read.kidq.title')), el('span', 'read-kidq-who', it.title), open); c.append(head);
-      const body = el('div', 'read-kidq-body');
-      if (it.kind === 'start') { // 시작 질문에서 멈춘 하위 세션(child R34a): 그 세션을 열면 답할 카드가 있다
-        body.append(el('p', 'read-kidq-q', T('read.kidq.start'))); const go = el('button', 'read-kidq-opt', T('read.kidq.start.open')); go.type = 'button';
-        go.addEventListener('click', () => { if (!modalOpen()) window.maru.activateWorkspace(it.ws); });
-        const sr = el('div', 'read-kidq-opts'); sr.append(go); body.append(sr); c.append(body); box.append(c); continue;
-      }
-      if (it.q) body.append(el('p', 'read-kidq-q', it.q));
-      const row = el('div', 'read-kidq-opts');
-      it.opts.forEach((o, i) => { const b = el('button', 'read-kidq-opt', o); b.type = 'button'; b.disabled = kidAskBusy.has(it.id); b.addEventListener('click', () => kidAskSend(it, i, row)); row.append(b); });
-      body.append(row); c.append(body); box.append(c);
+    if (ds && !ds.isCollapsed && readList.contains(ds.anchorNode)) return; // 대화 글을 골라 둔 동안은 다시 그리지 않는다(선택이 풀린다). 다음 3초에 다시 본다
+    kidAskSig = sig; if (!readLoaded) return; // 대화를 아직 받지 못했다: 받으면 readRender 가 함께 그린다
+    const hold = readSurfHold; readRender(); if (hold) { readSurfHold = true; readSurfRefresh(); } // 새 기록이 온 것이 아니다: 보내기 뒤에 끈 화면 블록 단추는 그대로 꺼 둔다
+  }
+  // readRender 가 부른다: 지금 보일 질문 카드와 닫힌 질문의 기록 줄을 물은 차례로 [{ at(초), n }]
+  function kidAskNodes() {
+    const items = kidAskList.filter((x) => !kidAskSent.has(x.id)); const out = [];
+    for (const k of [...kidAskEls.keys()]) if (!items.some((x) => x.id === k)) kidAskEls.delete(k);
+    for (const it of items) {
+      const sig = JSON.stringify([it.title, T('read.kidq.title')]); let c = kidAskEls.get(it.id);
+      if (!c || (c.sig !== sig && !kidAskBusy.has(it.id))) { c = { sig, n: it.kind === 'form' ? kidFormCard(it) : kidAskCard(it) }; kidAskEls.set(it.id, c); }
+      out.push({ at: Lib.kidAskAt(it.at), n: c.n });
     }
-    if (items.length > KID_ASK_SHOW) box.append(el('div', 'read-kidq-more', T('read.kidq.more', { n: items.length - KID_ASK_SHOW })));
-    if (foc && box.contains(foc)) { try { foc.focus(); } catch (x) { /* 무시 */ } }
-    if (near && !box.hidden) readBody.scrollTop = readBody.scrollHeight;
+    for (const s of kidAskSent.values()) { const d = el('div', 'read-kidq-done', s.label); d.setAttribute('role', 'status'); out.push({ at: Lib.kidAskAt(s.at), n: d }); }
+    const first = readItems.find((x) => x && Number.isFinite(x.at)); // 불러온 대화보다 앞선 기록 줄은 그리지 않는다(맨 위에 몰린다)
+    for (const x of kidAskLog) if (!items.some((y) => y.id === x.id) && (!first || x.at / 1000 >= first.at)) out.push({ at: Lib.kidAskAt(x.at), n: kidLogEl(x) });
+    return out.sort((a, b) => (a.at === b.at ? 0 : a.at - b.at));
+  }
+  function kidLogEl(x) { // 닫힌 질문의 기록 한 줄(R21c): 까닭 · 제목 · 질문, 답이 있으면 아래에 답
+    const d = el('div', 'read-asked'); d.setAttribute('role', 'group'); d.setAttribute('aria-label', T('read.kidq.aria') + ': ' + x.title);
+    d.append(el('div', 'read-asked-h', [T('read.kidq.log.' + x.how), x.title, x.q].filter(Boolean).join(' · ')));
+    if (x.a) d.append(el('div', 'read-asked-a', x.a));
+    return d;
+  }
+  // 화면 위로 올라가 안 보이는 질문이 있으면 입력창 위에 「답 기다리는 질문 N개 ↑」 단추를 보인다. 누르면 가장 가까운 카드로 간다(R21c)
+  const kidJumpEl = $('read-kidq-jump'); const kidJumpT = $('read-kidq-jump-t');
+  const kidJumpAbove = () => { const top = readBody.getBoundingClientRect().top + 32; return [...kidAskEls.values()].map((c) => c.n).filter((n) => n.isConnected && n.getBoundingClientRect().bottom <= top); };
+  function kidJumpSync() {
+    const n = readEl.hidden || !kidAskEls.size ? 0 : kidJumpAbove().length;
+    const t = n ? T('read.kidq.jump', { n }) : ''; if (t && kidJumpT.textContent !== t) kidJumpT.textContent = t;
+    if (kidJumpEl.hidden === !n) return;
+    const end = !!n && readBody.scrollHeight - readBody.scrollTop - readBody.clientHeight <= 2; kidJumpEl.hidden = !n; if (end) readBody.scrollTop = readBody.scrollHeight; // 단추만큼 대화 칸이 줄어도 맨 아래를 보고 있었으면 그대로 맨 아래
+  }
+  kidJumpEl.addEventListener('click', () => {
+    if (modalOpen()) return;
+    const c = kidJumpAbove().sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0]; if (!c) return;
+    readTail = false; readTailAt = null; readSentUntil = 0; // 끝 따라가기를 풀지 않으면 바로 맨 아래로 돌아간다
+    readBody.scrollTop += c.getBoundingClientRect().top - readBody.getBoundingClientRect().top - 24;
+    try { c.focus({ preventScroll: true }); } catch (x) { /* 무시 */ }
+  });
+  readBody.addEventListener('scroll', kidJumpSync, { passive: true });
+  { const ro = new ResizeObserver(kidJumpSync); ro.observe(readBody); ro.observe(readList); }
+  function kidAskShell(it, cls) { // 카드 겉과 머리(답 기다림 · 제목 · 세션 열기)
+    const c = el('div', cls); c.tabIndex = -1; c.setAttribute('role', 'group'); c.setAttribute('aria-label', T('read.kidq.aria') + ': ' + it.title); const head = el('div', 'read-kidq-head');
+    const dot = el('span', 'read-appr-dot'); dot.setAttribute('aria-hidden', 'true');
+    const open = el('button', 'read-kidq-open', T('read.kidq.open')); open.type = 'button';
+    open.addEventListener('click', () => { if (!modalOpen()) window.maru.activateWorkspace(it.ws); });
+    head.append(dot, el('span', 'read-kidq-title', T('read.kidq.title')), el('span', 'read-kidq-who', it.title), open); c.append(head);
+    return c;
+  }
+  function kidAskCard(it) {
+    const c = kidAskShell(it, 'read-kidq-card'); const body = el('div', 'read-kidq-body'); const row = el('div', 'read-kidq-opts');
+    if (it.kind === 'start') { // 시작 질문에서 멈춘 하위 세션(child R34a): 그 세션을 열면 답할 카드가 있다
+      const go = el('button', 'read-kidq-opt', T('read.kidq.start.open')); go.type = 'button';
+      go.addEventListener('click', () => { if (!modalOpen()) window.maru.activateWorkspace(it.ws); });
+      row.append(go); body.append(el('p', 'read-kidq-q', T('read.kidq.start')), row); c.append(body); return c;
+    }
+    if (it.q) body.append(el('p', 'read-kidq-q', it.q));
+    it.opts.forEach((o, i) => { const b = el('button', 'read-kidq-opt', o); b.type = 'button'; b.disabled = kidAskBusy.has(it.id); b.addEventListener('click', () => kidAskSend(it, i, row)); row.append(b); });
+    body.append(row); c.append(body); return c;
+  }
+  // 답했거나 닫았다: 카드 자리에 기록 줄을 남긴다. 줄은 main 이 돌려준 것이고, 그사이 나간 물음의 옛 답은 버린다
+  function kidAskLogged(it, log) {
+    kidAskSeq++; kidAskLog = Array.isArray(log) ? log : kidAskLog; kidAskList = kidAskList.filter((x) => x.id !== it.id); kidAskSig = ''; kidAskRender(true);
+  }
+  // 보내지 못했거나 지나간 질문: 카드 자리에 까닭을 5초 둔다
+  function kidAskClose(it, label) {
+    kidAskSent.set(it.id, { label, until: Date.now() + 5000, at: it.at }); kidAskList = kidAskList.filter((x) => x.id !== it.id); kidAskSig = ''; kidAskRender(true);
+    setTimeout(kidAskRender, 5100);
   }
   // ---- 하위 세션이 질문 도구로 기다리는 질문 카드(child R21a): 마루 화면에서 골라 「답 보내기」. 값은 main 이 하위 세션의 요청에서 번호로 만든다(ask-hook R2). 터미널·더 대화하기는 「세션 열기」로 하위 세션에서 한다 ----
   const kidFormSel = new Map(); // 질문 id -> 골라 둔 것(다시 그려도 지킨다)
   const kidFormDone = (a, sel) => a.questions.every((q, i) => Lib.askSelState(sel[i]) === 'ok');
   function kidFormCard(it) {
-    const a = it.ask; const c = el('div', 'read-kidq-card is-form'); const head = el('div', 'read-kidq-head');
-    const dot = el('span', 'read-appr-dot'); dot.setAttribute('aria-hidden', 'true');
-    const open = el('button', 'read-kidq-open', T('read.kidq.open')); open.type = 'button';
-    open.addEventListener('click', () => { if (!modalOpen()) window.maru.activateWorkspace(it.ws); });
-    head.append(dot, el('span', 'read-kidq-title', T('read.kidq.title')), el('span', 'read-kidq-who', it.title), open); c.append(head);
+    const a = it.ask; const c = kidAskShell(it, 'read-kidq-card is-form');
     let sel = kidFormSel.get(a.id);
     if (!sel || sel.length !== a.questions.length) { sel = a.questions.map(() => ({ labels: [], other: '', otherOn: false })); kidFormSel.set(a.id, sel); while (kidFormSel.size > 8) kidFormSel.delete(kidFormSel.keys().next().value); } // 기본으로 골라진 것은 없다
     const body = el('div', 'read-ask-body'); const refs = [];
@@ -154,39 +192,37 @@
   }
   async function kidFormSend(it, sel, send, err, action, skip) {
     const a = it.ask; if (modalOpen() || kidAskBusy.has(it.id) || (action === 'answer' && !kidFormDone(a, sel))) return;
-    kidAskBusy.add(it.id); send.disabled = true; skip.disabled = true; if (action === 'answer') send.textContent = T('read.ask.sending'); // 두 번 보내지 않는다(main 도 같은 질문에 한 번만 쓴다)
+    const home = readCurId; kidAskBusy.add(it.id); send.disabled = true; skip.disabled = true; if (action === 'answer') send.textContent = T('read.ask.sending'); // 두 번 보내지 않는다(main 도 같은 질문에 한 번만 쓴다)
     const picks = a.questions.map((q, qi) => { const s = sel[qi]; return { q: qi, labels: [...s.labels].sort((x, y) => x - y), other: s.otherOn ? s.other.trim() : '' }; });
     let r = null; try { r = await window.maru.kidFormAnswer(readCurId, it.ws, { askId: a.id, action, picks: action === 'answer' ? picks : [] }); } catch (x) { r = null; }
+    if (home !== readCurId) return; // 그사이 다른 작업 공간으로 옮겼다: 이 화면에는 그리지 않는다
     kidAskBusy.delete(it.id);
     if (r && r.ok === true) {
-      const summary = a.questions.map((q, qi) => { const s = sel[qi]; const v = s.labels.map((n) => (q.options[n] ? q.options[n].label : '')).filter(Boolean); if (s.otherOn && s.other.trim()) v.push(s.other.trim()); return v.join(', '); }).join(' / ');
       kidFormSel.delete(a.id);
-      kidAskSent.set(it.id, { label: action === 'chat' ? T('read.kidq.form.skipped', { title: it.title }) : T('read.kidq.sent', { title: it.title, text: summary.length > 160 ? summary.slice(0, 159) + '…' : summary }), until: Date.now() + 5000 });
-      kidAskList = kidAskList.filter((x) => x.id !== it.id); kidAskSig = ''; kidAskRender();
-      setTimeout(() => { kidAskSig = ''; kidAskRender(); }, 5100);
+      kidAskLogged(it, r.log);
       return;
     }
     const why = r && typeof r.reason === 'string' ? r.reason : 'invalid';
-    if (why === 'stale' || why === 'expired') { kidAskSent.set(it.id, { label: T('read.kidq.gone', { title: it.title }), until: Date.now() + 5000 }); kidFormSel.delete(a.id); kidAskList = kidAskList.filter((x) => x.id !== it.id); kidAskSig = ''; kidAskRender(); setTimeout(() => { kidAskSig = ''; kidAskRender(); }, 5100); return; }
+    if (why === 'stale' || why === 'expired') { kidFormSel.delete(a.id); kidAskClose(it, T('read.kidq.gone', { title: it.title })); return; }
     send.textContent = T('read.ask.send'); send.disabled = !kidFormDone(a, sel); skip.disabled = false;
     if (why === 'inactive') return; // 마루 화면을 떠났다: 돌아와서 다시 누르면 된다
     err.textContent = T(['busy-ui', 'save', 'incomplete', 'conflict', 'badtext', 'toolong'].includes(why) ? 'read.ask.err.' + why : 'read.kidq.fail', { title: it.title }); err.hidden = false;
   }
   async function kidAskSend(it, i, row) {
     if (modalOpen()) return;
-    kidAskBusy.add(it.id); for (const b of row.querySelectorAll('button')) b.disabled = true; // 두 번 누르지 못하게 바로 끈다(main 도 같은 질문에 한 번만 보낸다)
+    const home = readCurId; kidAskBusy.add(it.id); for (const b of row.querySelectorAll('button')) b.disabled = true; // 두 번 누르지 못하게 바로 끈다(main 도 같은 질문에 한 번만 보낸다)
     let r = null; try { r = await window.maru.kidAnswer(readCurId, it.id, i); } catch (x) { r = null; }
-    kidAskSent.set(it.id, { label: r && r.ok ? T('read.kidq.sent', { title: it.title, text: String(r.text || '') }) : T(r && r.reason === 'gone' ? 'read.kidq.gone' : 'read.kidq.fail', { title: it.title }), until: Date.now() + 5000 });
-    kidAskBusy.delete(it.id); kidAskList = kidAskList.filter((x) => x.id !== it.id); kidAskSig = ''; kidAskRender();
-    setTimeout(() => { kidAskSig = ''; kidAskRender(); }, 5100);
+    if (home !== readCurId) return;
+    kidAskBusy.delete(it.id); if (r && r.ok) { kidAskLogged(it, r.log); return; }
+    kidAskClose(it, T(r && r.reason === 'gone' ? 'read.kidq.gone' : 'read.kidq.fail', { title: it.title }));
   }
   async function kidAskPoll() {
     const id = readCurId; const my = ++kidAskSeq;
-    const has = !!id && !readEl.hidden && wsList.some((x) => x && x.parentId === id);
-    let list = [];
-    if (has) { try { const r = await window.maru.kidAsks(id); list = r && r.ok && Array.isArray(r.list) ? r.list : []; } catch (x) { list = []; } }
+    const has = !!id && !readEl.hidden && !readCurIsKid(); // 하위 세션이 모두 끝났어도 기록 줄은 남는다
+    let list = []; let log = [];
+    if (has) { try { const r = await window.maru.kidAsks(id); list = r && r.ok && Array.isArray(r.list) ? r.list : []; log = r && r.ok && Array.isArray(r.log) ? r.log : []; } catch (x) { list = []; } }
     if (my !== kidAskSeq || id !== readCurId) return;
-    if (id !== kidAskPoll.last) { kidAskSent.clear(); kidAskPoll.last = id; } // 다른 작업 공간으로 옮기면 「답함」 줄을 지운다
-    kidAskList = list; kidAskRender();
+    if (id !== kidAskPoll.last) { kidAskSent.clear(); kidAskPoll.last = id; } // 다른 작업 공간으로 옮기면 알림 줄을 지운다
+    kidAskList = list; kidAskLog = log; kidAskRender(); kidJumpSync();
   }
   setInterval(kidAskPoll, 3000);

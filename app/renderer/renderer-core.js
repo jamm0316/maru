@@ -1249,7 +1249,8 @@
     if (readDevAsk && readAskSel[0] && !kept) readAskSel[0].labels = [0, 3]; // 시험 전용: 일부가 골라진 모습
     readAskStore.set(a.id, readAskSel); while (readAskStore.size > 8) readAskStore.delete(readAskStore.keys().next().value);
     const refs = { qs: [], meta: el('span', 'read-ask-meta'), send: null, term: null, chat: null, note: null, err: null };
-    const head = el('div', 'read-ask-head'); head.append(el('span', 'read-ask-title', T('read.ask.title')), refs.meta);
+    const dot = el('span', 'read-appr-dot'); dot.setAttribute('aria-hidden', 'true');
+    const head = el('div', 'read-ask-head'); head.append(dot, el('span', 'read-ask-title', T('read.ask.title')), refs.meta);
     const body = el('div', 'read-ask-body');
     a.questions.forEach((q, qi) => {
       const box = el('div', 'read-ask-q'); const qh = el('div', 'read-ask-qh');
