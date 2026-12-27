@@ -101,21 +101,26 @@
     if (x.a) d.append(el('div', 'read-asked-a', x.a));
     return d;
   }
-  // 화면 위로 올라가 안 보이는 질문이 있으면 입력창 위에 「답 기다리는 질문 N개 ↑」 단추를 보인다. 누르면 가장 가까운 카드로 간다(R21c)
-  const kidJumpEl = $('read-kidq-jump'); const kidJumpT = $('read-kidq-jump-t');
-  const kidJumpAbove = () => { const top = readBody.getBoundingClientRect().top + 32; return [...kidAskEls.values()].map((c) => c.n).filter((n) => n.isConnected && n.getBoundingClientRect().bottom <= top); };
+  // 답하지 않은 질문이 있는 동안 입력창 위에 「답 기다리는 질문 N개」 단추를 계속 보인다(카드가 화면에 보여도, 사용자 결정 2026-12-28). 화살표는 누르면 갈 쪽이다(R21c)
+  const kidJumpEl = $('read-kidq-jump'); const kidJumpT = $('read-kidq-jump-t'); let kidJumpHit = 0;
+  function kidJumpTo() { // 누르면 갈 카드: 위로 가려진 것 가운데 가장 가까운 것, 없으면 아래로 가려진 것, 모두 보이면 맨 아래 것
+    const b = readBody.getBoundingClientRect(); const cs = [...kidAskEls.values()].map((c) => c.n).filter((n) => n.isConnected).map((n) => ({ n, r: n.getBoundingClientRect() })).sort((x, y) => x.r.top - y.r.top);
+    const up = cs.filter((c) => c.r.bottom <= b.top + 32).pop(); const down = cs.find((c) => c.r.top >= b.bottom - 32); const t = up || down || cs[cs.length - 1];
+    return { count: cs.length, n: t ? t.n : null, arrow: up ? ' ↑' : down ? ' ↓' : '' };
+  }
   function kidJumpSync() {
-    const n = readEl.hidden || !kidAskEls.size ? 0 : kidJumpAbove().length;
-    const t = n ? T('read.kidq.jump', { n }) : ''; if (t && kidJumpT.textContent !== t) kidJumpT.textContent = t;
+    const to = readEl.hidden || !kidAskEls.size ? { count: 0 } : kidJumpTo(); const n = to.count;
+    const t = n ? T('read.kidq.jump', { n }) + to.arrow : ''; if (t && kidJumpT.textContent !== t) kidJumpT.textContent = t;
     if (kidJumpEl.hidden === !n) return;
     const end = !!n && readBody.scrollHeight - readBody.scrollTop - readBody.clientHeight <= 2; kidJumpEl.hidden = !n; if (end) readBody.scrollTop = readBody.scrollHeight; // 단추만큼 대화 칸이 줄어도 맨 아래를 보고 있었으면 그대로 맨 아래
   }
   kidJumpEl.addEventListener('click', () => {
     if (modalOpen()) return;
-    const c = kidJumpAbove().sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0]; if (!c) return;
+    const c = kidJumpTo().n; if (!c) return;
     readTail = false; readTailAt = null; readSentUntil = 0; // 끝 따라가기를 풀지 않으면 바로 맨 아래로 돌아간다
     readBody.scrollTop += c.getBoundingClientRect().top - readBody.getBoundingClientRect().top - 24;
     try { c.focus({ preventScroll: true }); } catch (x) { /* 무시 */ }
+    for (const x of kidAskEls.values()) x.n.classList.toggle('is-hit', x.n === c); clearTimeout(kidJumpHit); kidJumpHit = setTimeout(() => c.classList.remove('is-hit'), 1200); // 이미 보이던 카드여도 어느 것인지 알린다
   });
   readBody.addEventListener('scroll', kidJumpSync, { passive: true });
   { const ro = new ResizeObserver(kidJumpSync); ro.observe(readBody); ro.observe(readList); }

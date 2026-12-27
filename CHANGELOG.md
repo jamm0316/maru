@@ -13,7 +13,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Replies are easier to read: headings sit closer to the text they introduce, list items have more room, and on the Mac text wraps at a comfortable width and no longer splits Korean words. Tables and code still use the full width.
 - A sub-session's question now sits in the chat where it was asked and moves up as the chat goes on, instead of staying pinned at the bottom.
 - When you give a sub-session a different instruction, its waiting question closes and the instruction goes in.
-- Question cards are simpler: no outer box, and the choices sit in one list. After you answer, a one-line record stays in the chat. If a waiting question has scrolled out of view, a button above the input takes you back to it.
+- Question cards are simpler: no outer box, and the choices sit in one list. After you answer, a one-line record stays in the chat. A button above the input stays until you answer and takes you to the waiting question.
 - Opening a file preview now narrows the chat beside it instead of covering it. The chat follows when you drag the preview or resize the window, and returns to its width when you close it.
 - On the phone, drafts, prompts and commands in a box now wrap to the screen, so you read them by scrolling down instead of sideways. Diagrams drawn with line characters keep their shape.
 
