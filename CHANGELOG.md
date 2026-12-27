@@ -17,6 +17,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Opening a file preview now narrows the chat beside it instead of covering it. The chat follows when you drag the preview or resize the window, and returns to its width when you close it.
 - On the phone, drafts, prompts and commands in a box now wrap to the screen, so you read them by scrolling down instead of sideways. Diagrams drawn with line characters keep their shape.
 
+### Fixed
+- On the phone, the first message in a new chat no longer gets stuck. If the Mac is still opening the chat, a short line under the message says so, and the message goes through on its own.
+
 ## [1.11.0] - 2026-12-26
 
 First public release since 1.10.20. 1.10.27 plus the change below; see [docs/releases/v1.11.0.md](docs/releases/v1.11.0.md) for 1.10.21 to 1.10.27 together.
