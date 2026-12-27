@@ -8,7 +8,7 @@ const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 // map() 의 둘째 값: 1 털, 2 귀, 3 코, 4 눈
 // el(): 눈 자리의 좌표. 눈을 얼굴 면에 맞춰 눕히고(0.31), 바라볼 때도 면을 따라 옮긴다. 앞뒤로 곧게 두면 고개를 돌릴 때 가까운 눈이 얼굴 속으로 파묻혀 작아진다
 const FS = `precision highp float;
-uniform vec2 R;uniform float blink,lie,smile,perk,hop,br,wag,pawL,pawR,off;uniform vec3 hr;const float zoom=1.36,cy=.08;uniform vec2 look;uniform float D,spin,sq,wink;
+uniform vec2 R;uniform float blink,lie,smile,perk,hop,br,wag,pawL,pawR,off;uniform vec3 hr;const float zoom=1.36,cy=.08;uniform vec2 look;uniform float D,spin,sq,wink,hold;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 float ell(vec3 p,vec3 r){float k0=length(p/r),k1=length(p/(r*r));return k0*(k0-1.)/k1;}
 float cap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.))-r;}
@@ -16,6 +16,7 @@ float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)
 vec3 hs(vec3 p){vec3 q=p-vec3(0.,mix(-.02,-.62,lie)+br*.6,mix(.05,.28,lie));q.xy*=rot(hr.z);q.yz*=rot(hr.x);q.xz*=rot(hr.y);return q;}
 vec3 bd(vec3 p){p.y-=hop;p.y=(p.y+1.1)/sq-1.1;p.xz*=sqrt(sq);p.xz*=rot(spin);return p;}
 vec3 el(vec3 q){float s=q.x<0.?-1.:1.;vec3 e=vec3(abs(q.x)-.231,q.y-.535,q.z-.495);e.xz=vec2(e.x*0.952-e.z*0.305,e.x*0.305+e.z*0.952);e.xy-=look*vec2(s,1.)*.02;e.x*=clamp(cos(.31+s*hr.y)/0.952,.7,1.);return e;}
+vec3 sc(vec3 q){vec3 z=q-vec3(0.,.13,.72);z.xy*=rot(-.07);z.xz*=rot(.3);return z;}
 float bk(float x){return x>0.?max(blink,wink):blink;}
 vec2 un(vec2 a,vec2 b){return a.x<b.x?a:b;}
 vec2 map(vec3 p){
@@ -38,6 +39,7 @@ vec2 map(vec3 p){
   float er=ell(a-vec3(.09,-.32,.03),vec3(.19,.42,.24));r=un(r,vec2(er,2.));
   float n=ell(q-vec3(0.,.345,.655),vec3(.081,.057,.052));r=un(r,vec2(smin(n,ell(q-vec3(0.,.31,.655),vec3(.04,.05,.04)),.03),3.));
   float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(el(q),vec3(.056,.1*(1.-B)+.01,.05)),4.));
+  if(hold>.5){vec3 z=sc(q);float d=length(z.yz);r=un(r,vec2(max(d-.088,abs(z.x)-.42)-.014,5.));r=un(r,vec2(max(d-.1,abs(z.x)-.05)-.012,6.));}
   r.x*=min(1.,sq)*.95;return r;}
 vec3 nor(vec3 p){vec2 e=vec2(.0015,-.0015);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
 float h31(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(abs(p.x*p.y*p.z*(p.x+p.y+p.z)));}
@@ -59,20 +61,20 @@ void main(){
     c=mix(c,W,clamp(max(max(w,ch*(1.-inHead*step(.1,hq.y))),max(pw,tl)),0.,1.));
     float bl=1.-smoothstep(.05,.14,length(vec2(abs(hq.x)-.36,hq.y-.3)));c=mix(c,vec3(1.,.5,.36),bl*.4*step(.2,hq.z)*.5);
     if(hq.z>.3){vec2 v=vec2(abs(hq.x),hq.y);float d=1.;if(smile>.3){d=abs(length(v-vec2(0.,.3))-.125);d=max(d,v.y-.255);}if(bk(hq.x)>=.9){vec2 z=v-vec2(.245,.485);float up=mix(1.,-1.,max(smile,step(.5,wink)));d=min(d,max(abs(length(z-vec2(0.,.06*up))-.088),(z.y-.02*up)*up));}c=mix(vec3(.2,.09,.04),c,smoothstep(.01,.022,d));}
-  }else if(m<2.5)c=E;else if(m<3.5)c=vec3(.09,.05,.04);else c=vec3(.05,.03,.03);
+  }else if(m<2.5)c=E;else if(m<3.5)c=vec3(.09,.05,.04);else if(m<4.5)c=vec3(.05,.03,.03);else if(m<5.5){vec3 z=sc(hq);c=vec3(.95,.92,.98);if(abs(z.x)>.425)c*=.62+.38*smoothstep(-.5,.3,sin(length(z.yz)*170.+atan(z.y,z.z)));else c*=.7+.3*smoothstep(0.,.03,abs(atan(z.y,z.z)+.25));}else c=vec3(.42,.22,.95);
   if(m<2.5){vec3 g=vec3(ns(q*42.),ns(q*42.+9.),ns(q*42.+21.))-.5;n=normalize(n+g*.1);}
   vec3 l=normalize(vec3(-.55,.85,.75));float d=dot(n,l),w=clamp(d*.6+.4,0.,1.);
   float ao=1.;{float s=1.;for(int i=1;i<4;i++){float k=.07*float(i);ao-=s*(k-map(p+n*k).x)*1.5;s*=.6;}ao=clamp(ao,.35,1.);}
   float f=pow(1.-max(dot(n,-rd),0.),2.4);
   vec3 o=c*(w*vec3(1.12,1.04,.95)+vec3(.2,.19,.24)*(.6+.4*n.y))*mix(vec3(.75,.5,.38),vec3(1.),ao);
   if(m<2.5)o+=c*f*.45;
-  if(m>2.5){vec3 r=reflect(rd,n),g=l;if(m>3.5&&hq.x>0.)g.x=-g.x;o+=pow(max(dot(r,g),0.),m>3.5&&m<4.5?60.:18.)*(m<3.5?.35:.5);}
+  if(m>2.5){vec3 r=reflect(rd,n),g=l;if(m>3.5&&hq.x>0.)g.x=-g.x;o+=pow(max(dot(r,g),0.),m>3.5&&m<4.5?60.:18.)*(m<3.5?.35:m<4.5?.5:.12);}
   if(m>3.5&&m<4.5&&bk(hq.x)<.6){vec3 e=el(hq);vec2 k=vec2(hq.x<0.?-e.x:e.x,e.y)+vec2(.03,.045)+look*vec2(.006,.008);o=mix(o,vec3(1.),1.-smoothstep(.026,.034,length(k)));o=mix(o,vec3(.8),1.-smoothstep(.009,.015,length(k-vec2(.045,-.065))));}
   o=mix(o,vec3(dot(o,vec3(.3,.55,.15)))*vec3(.82,.82,.88),off*.9);
   o+=vec3(.50,.36,.95)*f*.5;
   o=pow(clamp(o,0.,1.),vec3(.86));
   gl_FragColor=vec4(o*al,al);}`;
-const UN = ['blink', 'lie', 'smile', 'perk', 'hop', 'br', 'wag', 'pawL', 'pawR', 'off', 'hr', 'look', 'R', 'D', 'spin', 'sq', 'wink'];
+const UN = ['blink', 'lie', 'smile', 'perk', 'hop', 'br', 'wag', 'pawL', 'pawR', 'off', 'hr', 'look', 'R', 'D', 'spin', 'sq', 'wink', 'hold'];
 // 동작: [길이 ms, t(ms) 에서의 몸짓]. 준비 동작 → 본 동작 → 살짝 지나쳤다 돌아옴 순서다. seg 는 a~b 사이에 0→1, bump 는 0→1→0
 const cl = (x) => Math.min(1, Math.max(0, x)); const ez = (x) => { const y = cl(x); return y * y * (3 - 2 * y); };
 const seg = (t, a, b) => ez((t - a) / (b - a)); const bump = (t, a, b) => (t <= a || t >= b ? 0 : Math.sin((t - a) / (b - a) * Math.PI));
@@ -116,7 +118,6 @@ class Dog3D {
     const g = { lie: 0, smile: 0, perk: 0, off: 0, rx: aim.y * -0.18, ry: aim.x * 0.35, rz: 0, lx: aim.x, ly: aim.y };
     let hop = 0; let wag = S(now / 900) * 0.06; let pl = 0; let pr = 0; let br = S(now / 620) * 0.012; let bk = shut && !calm;
     if (s === 'off') { Object.assign(g, { lie: 1, off: 1, ry: 0.15, rx: 0.05, rz: 0.1, lx: 0, ly: 0 }); bk = true; br *= 1.6; }
-    else if (s === 'nap') { Object.assign(g, { lie: 1, ry: 0.15, rx: 0.05, rz: 0.1, lx: 0, ly: 0 }); bk = true; br *= 1.6; }
     else if (s === 'listen') Object.assign(g, { rx: 0.2, ry: 0, ly: -1, perk: 0.35 });
     else if (s === 'think') { const d = !calm && Math.floor(t / 2400) % 2 ? -1 : 1; Object.assign(g, { rz: 0.24 * d, rx: -0.12, ry: -0.12 * d, ly: 1.2, lx: -d }); }
     else if (s === 'work') { Object.assign(g, { rx: 0.22 + S(t / 125) * 0.02, ry: S(t / 800) * 0.12, ly: -1 }); pl = Math.max(0, S(t / 125)) * 0.16; pr = Math.max(0, -S(t / 125)) * 0.16; wag = S(t / 250) * 0.14; }
@@ -140,7 +141,7 @@ class Dog3D {
     v.wink += (wink - v.wink) * kb; v.blink += ((bk ? 1 : 0) - v.blink) * kb;
     const G = this.g; const u = this.u;
     for (const n of ['blink', 'wink', 'lie', 'smile', 'perk', 'off']) G.uniform1f(u[n], v[n]);
-    for (const [n, x] of [['hop', hop], ['br', br], ['wag', wag], ['pawL', pl], ['pawR', pr], ['D', 5.4 - 1.75 * lean], ['spin', spin], ['sq', sq]]) G.uniform1f(u[n], x);
+    for (const [n, x] of [['hop', hop], ['br', br], ['wag', wag], ['pawL', pl], ['pawR', pr], ['D', 5.4 - 1.75 * lean], ['spin', spin], ['sq', sq], ['hold', this.hold ? 1 : 0]]) G.uniform1f(u[n], x);
     G.uniform3f(u.hr, v.rx, v.ry, v.rz); G.uniform2f(u.look, v.lx, v.ly);
     G.clear(G.COLOR_BUFFER_BIT); G.drawArrays(G.TRIANGLES, 0, 3); return true;
   }

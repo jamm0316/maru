@@ -16,19 +16,11 @@
   if (s === 'en' || s === 'ko') lang = s;
   else if (/^ko/i.test(navigator.language || '')) lang = 'ko';
 
-  // *word* in a string becomes <em>, the coloured word of a heading.
-  function put(el, text) {
-    el.textContent = '';
-    text.split('*').forEach(function (part, i) {
-      if (!part) return;
-      if (i % 2) { var em = document.createElement('em'); em.textContent = part; el.appendChild(em); } else el.appendChild(document.createTextNode(part));
-    });
-  }
   function apply() {
     root.setAttribute('lang', lang);
     document.title = t('meta.title');
     $('meta[name="description"]').setAttribute('content', t('meta.description'));
-    $$('[data-i18n]').forEach(function (el) { put(el, t(el.getAttribute('data-i18n'))); });
+    $$('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
     $$('[data-i18n-attr]').forEach(function (el) {
       el.getAttribute('data-i18n-attr').split(';').forEach(function (pair) {
         var i = pair.indexOf(':');
@@ -87,8 +79,6 @@
 
   /* ---------- small maths ---------- */
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
-  function ease(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
-  function seg(x, a, b) { return ease((x - a) / (b - a)); }
   function mix(a, b, k) { return a + (b - a) * k; }
   // The same picture on every visit: a seeded random source.
   function rng(seed) { return function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
@@ -179,7 +169,7 @@
   var Dog = (function () {
     var D3 = window.MaruDog3D, slots = {}, here = null, dog = null, cv = null, aim = { x: 0, y: 0 }, last = 0, shut = 0, act = 0, n = 0, slow = 0, t0 = 0, was = '';
     var acts = ['wink', 'tilt', 'look', 'nod', 'lean'];
-    ['hero', 'day', 'end'].forEach(function (k) { var el = $('#dog-' + k); slots[k] = { el: el, img: $('img', el), seen: 0, mood: 'idle' }; });
+    ['hero', 'end'].forEach(function (k) { var el = $('#dog-' + k); slots[k] = { el: el, img: $('img', el), seen: 0, mood: 'idle' }; });
     if (!calm && D3 && window.IntersectionObserver) {
       cv = document.createElement('canvas'); dog = new D3.Dog3D(cv, window.innerWidth < 860 ? 400 : 520);
       if (!dog.ok) dog = null;
@@ -202,7 +192,6 @@
     }
     return {
       mood: function (k, m) { slots[k].mood = m; },
-      play: function (m) { if (dog) dog.play(m, performance.now()); },
       draw: function (now) {
         if (!dog || !here || now - last < 32) return;
         // Too slow for this machine: go down to a smaller picture once, then to the still.
@@ -210,6 +199,7 @@
         if (slow > 25) { slow = 0; if (cv.width > 320) { cv.width = cv.height = 320; dog.px = 320; dog.init(); } else { slots[here].img.style.visibility = ''; cv.remove(); dog = null; return; } }
         last = now;
         var sl = slots[here];
+        dog.hold = here === 'hero'; // it brings the finished work to the first screen
         if (sl.mood !== was) { was = sl.mood; t0 = now; }
         if (now > shut + 130) shut = now + 2200 + Math.random() * 2600;
         if (now > act) { if (sl.mood === 'idle') dog.play(acts[n++ % acts.length], now); act = now + 5200 + Math.random() * 3000; }
@@ -219,17 +209,17 @@
     };
   })();
 
-  /* ---------- scene 1: the answer in hand, on the ridge ---------- */
+  /* ---------- the first screen: Maru back on the ridge with the work ---------- */
   var Story = (function () {
-    var sec = $('.story'), hills = [0, 1, 2, 3].map(function (i) { return $('#hill' + i); }), sky = $('#sky'), lay = $('#lights'), got = $('.hero-got'), copy = $('.hero-copy'), pet = $('.stage .hero-dog');
+    var sec = $('.story'), hills = [0, 1, 2, 3].map(function (i) { return $('#hill' + i); }), sky = $('#sky'), lay = $('#lights'), copy = $('.hero-copy'), pet = $('.stage .hero-dog');
     var W = 0, H = 0, peak = 0, G = null, L = [];
     function build() {
       var small = phone(), r = rng(7), k, i;
       W = root.clientWidth; H = sec.clientHeight;
       peak = H * (small ? 0.93 : H < 780 ? 0.90 : 0.86);
-      // Maru sits beside the sheet, or under it on a phone, as large as the free height allows.
-      var x = small ? W / 2 : W / 2 - Math.min(230, W * 0.18), foot = peak + ridge(x, W);
-      var top = small ? got.offsetTop + got.offsetHeight : copy.offsetTop + copy.offsetHeight, size = clamp((foot - top - 12) / 0.8, 110, small ? 190 : 290);
+      // Maru sits on the summit, as large as the free height allows.
+      var x = W / 2, foot = peak + ridge(x, W);
+      var top = copy.offsetTop + copy.offsetHeight, size = clamp((foot - top - 34) / 0.8, 110, small ? 300 : 360);
       pet.style.setProperty('--dog', size + 'px'); pet.style.transform = 'translate(' + x + 'px,' + (foot + 3) + 'px)';
       stars(fit(sky, W, H, 2), W, H, small ? 90 : 220, 0.78);
       for (i = 0; i < 4; i++) { var g = fit(hills[i], W, H, 1.5); if (i) farHill(g, W, H, FAR[i]); else frontHill(g, W, H, peak); }
@@ -246,80 +236,11 @@
     return { sec: sec, build: build, draw: draw };
   })();
 
-  /* ---------- scene 2: one week, played by scrolling ---------- */
-  var Week = (function () {
-    var walk = $('.walk'), scene = $('.scene'), view = $('.view'), sheet = $('.sheet.grow'), slot = $('.sheet.slot'), spark = $('.spark'), pet = $('#dog-day'), days = $$('.day'), lines = $$('.sh-l li', sheet), dial = $$('.dial button');
-    var sun = $('.sun'), moon = $('.moon'), dusk = $('.a-dusk'), night = $('.a-night'), dawn = $('.a-dawn'), st = $('#day-stars'), hill = $('#day-hill'), lay = $('#day-lights');
-    // Where each day starts, in screens scrolled, and the hour the sky shows at each point of the way.
-    var FROM = [0, 0.8, 1.6, 2.5, 2.9], LAST = 4, SKY = [[0, 9.3], [0.55, 18], [0.95, 31.5], [1.4, 34], [1.75, 62], [2.35, 64], [2.6, 82], [2.9, 95], [3.2, 113.4], [4, 114]];
-    var W = 0, H = 0, peak = 0, mid = 0, dogW = 0, G = null, L = [], pin = false, at = -1, timers = [];
-
-    function hour(p) { for (var i = 1; i < SKY.length; i++) if (p <= SKY[i][0]) return mix(SKY[i - 1][1], SKY[i][1], (p - SKY[i - 1][0]) / (SKY[i][0] - SKY[i - 1][0])); return SKY[SKY.length - 1][1]; }
-    function wait(f, ms) { timers.push(setTimeout(f, ms)); }
-    function write(n) { lines.forEach(function (l, i) { l.classList.toggle('on', i < n); }); }
-    // The same sheet moves into Friday's chat: what piled up is the answer.
-    function carry() {
-      if (at !== 4) { sheet.style.transform = ''; return; }
-      var a = slot.getBoundingClientRect(), b = scene.getBoundingClientRect();
-      sheet.style.transform = 'translate(' + (a.left - b.left - sheet.offsetLeft) + 'px,' + (a.top - b.top - sheet.offsetTop) + 'px)';
-    }
-    function fly(n) {
-      if (!spark.animate) return;
-      var b = scene.getBoundingClientRect(), q = lines[n].getBoundingClientRect(), t = $('.talk', days[n]), f = t && t.getBoundingClientRect();
-      if (!f) return;
-      function to(x, y, s, o) { return { transform: 'translate(' + (x - b.left) + 'px,' + (y - b.top) + 'px) scale(' + s + ')', opacity: o }; }
-      spark.animate([to(f.right - 40, f.top + f.height * 0.6, 0.6, 0), to(f.right - 20, f.top + f.height * 0.5, 1.2, 1), to(q.left + 8, q.top + q.height / 2, 0.8, 1), to(q.left + 8, q.top + q.height / 2, 0.3, 0)], { duration: 620, easing: 'ease-in-out' });
-    }
-    function enter(n) {
-      var step = n === at + 1 && at >= 0; at = n; timers.forEach(clearTimeout); timers = [];
-      days.forEach(function (d, i) { d.classList.toggle('now', i === n); });
-      dial.forEach(function (b, i) { if (i === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
-      scene.classList.toggle('fri', n === 4);
-      if (n < 4) {
-        write(n); // the days before are already on the sheet
-        if (n === 3) wait(function () { write(4); }, 250);
-        else { wait(function () { fly(n); }, 900); wait(function () { write(n + 1); }, 1450); }
-        carry();
-      } else { write(4); wait(carry, step ? 500 : 0); if (step) wait(function () { Dog.play('hop'); }, 1200); }
-      Dog.mood('day', ['listen', 'idle', 'listen', 'idle', 'done'][n]);
-    }
-    dial.forEach(function (b, i) { b.addEventListener('click', function () { window.scrollTo({ top: walk.getBoundingClientRect().top + window.scrollY + (FROM[i] + (i === 4 ? 0.5 : 0.25)) * window.innerHeight, behavior: 'smooth' }); }); });
-
-    function build() {
-      pin = !calm && window.innerWidth >= 1100 && window.innerHeight >= 640;
-      root.classList.toggle('pin', pin); at = -1; sheet.style.transform = '';
-      if (!pin) { timers.forEach(clearTimeout); timers = []; return; }
-      W = view.clientWidth; H = view.clientHeight;
-      mid = sheet.offsetLeft + sheet.offsetWidth / 2; peak = H * 0.87;
-      dogW = clamp((peak - sheet.offsetTop - sheet.offsetHeight - 16) / 0.8, 130, 250);
-      stars(fit(st, W, H, 2), W, H, 140, 0.7);
-      // The summit sits under Maru, so the hills are drawn around that point.
-      var g = fit(hill, W, H, 1.5), w = 2 * Math.max(mid, W - mid); g.translate(mid - w / 2, 0);
-      farHill(g, w, H, { base: 0.84, amp: 0.22, seed: 23.6, rough: 2.3, top: '#2A2058', low: '#3D2D78' }); farHill(g, w, H, { base: 0.92, amp: 0.16, seed: 5.2, rough: 3.1, top: '#1B1438', low: '#281D50' }); frontHill(g, w, H, peak);
-      G = fit(lay, W, H, 1.5);
-      pet.style.setProperty('--dog', dogW + 'px'); pet.style.left = mid - dogW / 2 + 'px'; pet.style.top = peak + 3 - dogW * 0.893 + 'px';
-      // Each day's talk stays as lights on the slope.
-      var r = rng(3); L = slope(88, w, H * 0.14, 5).map(function (h, i) { return { x: h.x + mid - w / 2, y: peak + h.y, s: 9 + h.d * 20, day: i % 4, lit: 0, warm: i % 3 ? 0 : 1, ph: r() * 7 }; });
-      draw(performance.now());
-    }
-    function draw(now) {
-      if (!pin) return;
-      var p = clamp(-walk.getBoundingClientRect().top / window.innerHeight, 0, LAST), n = 0;
-      while (n < 4 && p >= FROM[n + 1]) n++;
-      // Monday starts when the visitor gets there, so the first line is seen being written.
-      if (at < 0 && !n && walk.getBoundingClientRect().top > window.innerHeight * 0.3) days[0].classList.add('now'); else if (n !== at) enter(n);
-      var h = hour(p) % 24;
-      dusk.style.opacity = seg(h, 15.5, 18) * (1 - seg(h, 19, 20.5)); night.style.opacity = h < 12 ? 1 - seg(h, 4.5, 7) : seg(h, 18.5, 20.5); dawn.style.opacity = seg(h, 3.5, 6) * (1 - seg(h, 6.5, 9));
-      st.style.opacity = h < 12 ? 1 - seg(h, 4, 6) : seg(h, 19, 21);
-      var d = (h - 6) / 12.6, m = (h > 12 ? h - 19.5 : h + 4.5) / 9.5;
-      sun.style.transform = 'translate(' + W * (0.54 + d * 0.42) + 'px,' + H * (0.92 - Math.sin(clamp(d, -0.1, 1.1) * Math.PI) * 0.80) + 'px)';
-      moon.style.transform = 'translate(' + W * (0.1 + m * 0.85) + 'px,' + H * (0.8 - Math.sin(clamp(m, -0.1, 1.1) * Math.PI) * 0.68) + 'px) rotate(-20deg)';
-      G.clearRect(0, 0, W, H); G.globalCompositeOperation = 'lighter';
-      L.forEach(function (l) { var on = lines[l.day].classList.contains('on') ? 1 : 0; l.lit += (on - l.lit) * 0.05; dot(G, l, l.x, l.y, l.s, l.lit * (0.75 + 0.2 * Math.sin(now / 800 + l.ph))); });
-      G.globalAlpha = 1; G.globalCompositeOperation = 'source-over';
-    }
-    return { sec: walk, build: build, draw: draw };
-  })();
+  /* ---------- the three moments: each picture plays once when it comes into view ---------- */
+  if (window.IntersectionObserver && !calm) {
+    var seen = new IntersectionObserver(function (en) { en.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('on'); seen.unobserve(e.target); } }); }, { threshold: 0.55 });
+    $$('.pic').forEach(function (p) { p.classList.add('play'); seen.observe(p); });
+  }
 
   /* ---------- the end: morning over the same ridge ---------- */
   var End = (function () {
@@ -340,11 +261,11 @@
   })();
 
   /* ---------- one clock ---------- */
-  var scenes = [Story, Week, End], wide = 0, tall = 0;
+  var scenes = [Story, End], wide = 0, tall = 0;
   function build() { wide = root.clientWidth; tall = window.innerHeight; scenes.forEach(function (x) { if (x.build) x.build(); }); }
   // A phone's address bar changes the height while scrolling: rebuild only when the width changes, or on a real resize.
   var later = 0;
-  window.addEventListener('resize', function () { if (root.clientWidth === wide && (wide < 860 || window.innerHeight === tall)) return; clearTimeout(later); later = setTimeout(build, 120); });
+  window.addEventListener('resize', function () { if (root.clientWidth === wide && (hand || window.innerHeight === tall)) return; clearTimeout(later); later = setTimeout(build, 120); });
   function inView(el) { var r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }
   function frame(now) {
     requestAnimationFrame(frame);

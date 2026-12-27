@@ -19,11 +19,12 @@ For a new release build, run `site/set-release.sh <path to dmg> <version>` from 
 
 `index.html` holds the structure, `copy.js` every string (Korean and English), `main.js` the scenes.
 
-- The page speaks to one person: someone who runs several things with Claude and loses track of what got done, what was decided and what's left. It leads with what they get, not with features. The principles behind it are in the team knowledge database in Notion (marketing).
-- The first screen shows one plain request and the finished answer: the week on a sheet.
-- "Your first week" (`#week`) shows how that sheet comes about. On a wide screen it is one pinned scene (`.pin`, set by `main.js`): scrolling moves the sky from Monday to Friday, each day adds a line to the sheet (`.sheet.grow`), and on Friday the same sheet moves into the chat as the answer (its place is held by `.sheet.slot`). On phones, windows under 1100 by 640 and with reduced motion the days stand one under the other.
-- The shop, the person and the data are made up, and the page says so.
-- What the page may promise: things get written down from chats held in Maru, and they can be missed. Never "everything", "always", "only Maru", a number of hours saved, or a weekly report that arrives by itself.
+- Maru is the subject. The story's headings are lines Maru says while it works: "All done." on the first screen, then "I'm on it.", "Quick question.", "I remember.", and "What should I fetch next?" at the end. Claude appears only as a requirement and in the FAQ. The principles behind it are in the team knowledge database in Notion (marketing).
+- The first screen says why, how and what, in that order: you don't have to do it all yourself, Maru finishes what you hand off, and a small line for the Mac and the subscription. The line above the heading says what Maru is, because the heading alone does not.
+- Maru sits with a scroll in its mouth there: the finished work. `dog.hold` in `main.js` turns the scroll on, and `make-dog.js` adds it to the dog.
+- The three moments (`#how`) each show one picture that plays once when it comes into view (`.play.on`). With reduced motion the picture stands finished.
+- The shop and the data are made up, and the page says so.
+- What the page may promise: Maru splits up work, asks, remembers and reports back. Never "everything", "always", "only Maru" or a number of hours saved.
 - Do not show Maru being corrected or told the same thing twice. The point of the page is that you don't have to.
 - The page never asks for a terminal, as in the app. The one-line install lives in the repository README.
 - On a phone the download buttons send the page's address to the visitor's Mac, because a phone cannot open the dmg.
@@ -36,7 +37,7 @@ For a new release build, run `site/set-release.sh <path to dmg> <version>` from 
 
 ## Maru pictures
 
-The logo, favicon, link preview (`og.png`) and the still dog (`maru-sit.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog is `assets/dog3d.js`, built from `app/renderer/mobile/dog3d.js` by `node make-dog.js`. Run it again when the source changes. One canvas moves between the three places it appears, because a page may hold few WebGL contexts.
+The logo, favicon, link preview (`og.png`) and the still dogs (`maru-sit.webp`, `maru-hold.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog is `assets/dog3d.js`, built from `app/renderer/mobile/dog3d.js` by `node make-dog.js`. Run it again when the source changes. One canvas moves between the three places it appears, because a page may hold few WebGL contexts.
 
 ## Copy check
 
