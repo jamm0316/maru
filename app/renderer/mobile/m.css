@@ -93,8 +93,8 @@ canvas.dogc{image-rendering:pixelated;display:block}
 .m h3,.m h4{margin:14px 0 6px;font-size:17px;line-height:1.4;letter-spacing:-.01em}
 .m h4{font-size:16px}
 .m ul,.m ol{margin:0 0 10px;padding-left:22px}
-.m li{margin:2px 0}
-.m li>ul,.m li>ol{margin:2px 0 0}
+.m li{margin:0}.m li+li{margin-top:4px}
+.m li>ul,.m li>ol{margin:4px 0 0}
 .m code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--fill2);padding:1px 5px;border-radius:6px}
 .m pre{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--fill);overflow-x:auto;font-size:13px;line-height:1.45}
 .m pre code{background:none;padding:0}
@@ -231,7 +231,10 @@ canvas.dogc{image-rendering:pixelated;display:block}
 .sf-card,.sf-stat,.sf-note{background:var(--a2)}
 .g>.sf-next{margin:6px 0 2px}.g>.sf-next .sf-chip{background:none;border:1px solid var(--glassb)}
 .g.greet>.sf-next .sf-chip{min-height:44px;padding:10px 16px;font-size:15px}.note.when{margin-top:16px}
-.a h3{margin:6px 0 11px;font-size:16px;line-height:1.4;font-weight:650;letter-spacing:-.02em}
+.a h3{margin:18px 0 6px;text-wrap:balance;font-size:16px;line-height:1.4;font-weight:650;letter-spacing:-.02em}
+.a h4{margin:16px 0 6px;font-weight:650;letter-spacing:-.02em;text-wrap:balance}
+.a h3+h4,.a h4+h3,.a h3+h3,.a h4+h4{margin-top:6px}
+.a .lab+h3{margin:6px 0 11px;text-wrap:pretty}
 .typing{display:flex;gap:5px;padding:16px}.typing i{width:8px;height:8px;border-radius:50%;background:var(--mute);animation:typ 1.2s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
 @keyframes typ{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-3px)}}
 /* 막대·꺾은선 */
