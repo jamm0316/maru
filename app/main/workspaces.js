@@ -35,7 +35,7 @@ function rememberClaudeProc(w) {
 }
 // 이 작업 공간의 pty 에 쓴 시각을 적는다(읽기 입력창의 "답변 뒤 터미널 입력 없음" 판정). pty 에 쓰는 모든 자리가 쓰기 직전에 부른다. 터미널의 자동 응답은 부르지 않는다(pty:write 처리기가 가린다)
 // src: 이 입력의 출처 이름(user·rc·rate·choice·stop·meet·drop·sub·read·boot). 화면 안내 문구를 고르는 데만 쓰고 보내기 판정에는 쓰지 않는다
-function markIn(w, src) { w.ptyInAt = Date.now(); w.ptyInN = (Number.isSafeInteger(w.ptyInN) ? w.ptyInN : 0) + 1; w.ptyInSrc = typeof src === 'string' ? src : ''; } // ptyInN: 시각과 함께 오르는 입력 횟수. 첫 메시지 길은 밀리초 시각의 같음이 아니라 이 횟수로 "입력이 없었다"를 본다
+function markIn(w, src) { w.ptyInAt = Date.now(); w.ptyInN = (Number.isSafeInteger(w.ptyInN) ? w.ptyInN : 0) + 1; w.ptyInSrc = typeof src === 'string' ? src : ''; if (src === 'read' || src === 'user') w.saidAt = w.ptyInAt; } // ptyInN: 시각과 함께 오르는 입력 횟수. 첫 메시지 길은 밀리초 시각의 같음이 아니라 이 횟수로 "입력이 없었다"를 본다
 const PROC_WATCH_MS = 30000; // 앱이 claude 를 띄운 뒤 이 안에서만 이름을 다시 시도한다(래퍼 스크립트가 exec 하기 전에 붙여넣기 모드 켬이 온 경우)
 function trackBracketed(w, d) { // 순서·청크 경계 처리는 lib.js 의 bpStep(순수 함수, 시험 대상)
   const wasUp = w.claudeUp === true;

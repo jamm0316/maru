@@ -229,6 +229,7 @@ function handleTellRequest(item) {
   const r = tellDeliver(w, text, d.req.at, mode);
   if (r !== 'refused' && r !== 'full') { w.toldAt = Date.now(); if (w.done === true) { w.done = false; w.doneAt = null; } } // 전달됐을 때만 완료 묶음에서 작업 공간 목록으로 되돌린다
   const qd = r === 'queued' ? w.tellQueue[w.tellQueue.length - 1] : null;
+  if (qd && L.tellFromUser(parent)) { qd.byUser = true; if (w.ask) setImmediate(pumpTells); } // 떠 있는 질문을 닫고 들어간다(R21b)
   childLog(r === 'refused' ? 'refused' : 'told', r === 'queued' && qd ? 'queued-' + qd.why : r, item.name);
   tellLogSet(w, d.req.at, r, qd ? qd.why : null); // 보낸 쪽(child.py tell·ws list)이 결과와 까닭을 읽는다
   if (r === 'full') { refuseChild('tell-full', item.name, d.parentId); return; }
@@ -478,6 +479,12 @@ function tellBusy(w, head) {
   try { pr = READ.readSendBusy(w, head.text, { tell: true }); } catch { done(null); return; }
   Promise.resolve(pr).then(done, () => done(null));
 }
+// 하위 세션이 질문 도구로 기다리는데 사용자가 다른 지시를 했다(R21b, 사용자 결정 2026-12-28): 카드의 「답하지 않고 새 지시 먼저」와 같은 답으로 질문을 닫는다. 권한 확인 창에는 쓰지 않는다(w.ask 는 질문 도구뿐)
+function tellCloseAsk(w) {
+  if (!w.ask || ASK.askDoneOf(w).includes(w.ask.id) || !L.tellClosesAsk(w.ask, w.tellQueue)) return false;
+  const r = OPEN.askAnswerFor(w, { askId: w.ask.id, action: 'chat' }); if (!r.ok) return false; // 못 닫았으면 카드가 남고 다음 번(2초)에 다시 본다
+  childLog('told', 'ask-closed', w.id); return true;
+}
 // 기다리는 이어 지시를 보낸다(2초마다): 작업 공간마다 하나씩, 보낼 수 있을 때만. 기다린 시간이 L.tellWaitMs(mode)(예전·inject 30분, after 12시간)를 넘으면 버리고 마루에게 알린다.
 // 고르는 순서(R36·R37): 대기열 앞에서부터 지금 넣을 수 있는 첫 지시. 같은 방식끼리는 순서를 지키고, 끼워넣기는 결과를 기다리는 after·예전 대기를 앞지른다
 function pumpTells() {
@@ -503,6 +510,7 @@ function pumpTells() {
     for (const x of w.tellQueue.slice()) {
       if (now - x.at > L.tellWaitMs(x.mode)) { if (w.tellLeft && w.tellLeft.text === x.text) { tellUnsent(w, x); continue; } tellDrop(w, x); tellLogSet(w, x.reqAt, 'timeout', x.why); if (parent && x.memo !== true) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); }
     }
+    if (tellCloseAsk(w)) continue; // 질문을 닫았다: 턴이 끝나면 다음 번에 넣는다
     const paths = {}; let shown = false;
     const left = w.tellLeft ? w.tellQueue.find((x) => x.text === w.tellLeft.text) : null; // 넣다 만 지시가 입력줄에 있다: 그것부터 끝낸다(다른 지시가 앞질러 그 글을 맡아 두지 않게)
     if (!left) w.tellLeft = null;
