@@ -132,6 +132,7 @@ t('child R21c 연결: 답하면 기록 줄, 지시로 닫으면 까닭을 넘기
   assert.ok(html.indexOf('id="read-kidq-jump"') > html.indexOf('class="read-input-wrap"') && html.indexOf('id="read-kidq-jump"') < html.indexOf('id="read-input"'));
   assert.ok(/if \(r && r\.ok\) \{ kidAskLogged\(it, r\.log\); return; \}/.test(rk) && /function kidAskLogged\(it, log\) \{\n\s*kidAskSeq\+\+;/.test(rk), '나간 물음의 옛 답이 카드를 되살리지 않는다');
   assert.ok(fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8').includes('seen.map((x) => x.id), kidAskedList(),'), '기다리는 사이 답한 것을 「새 지시로 닫힘」으로 덮지 않는다');
+  assert.ok(/const to = readEl\.hidden \|\| !kidAskEls\.size \? \{ count: 0 \} : kidJumpTo\(\); const n = to\.count;/.test(rk) && /count: cs\.length/.test(rk), '답하기 전까지 단추는 카드가 보여도 떠 있다(사용자 결정 2026-12-28)');
   for (const lg of ['ko', 'en']) assert.ok(I.t(lg, 'read.kidq.jump', { n: 2 }).includes('2'));
 });
 t('child R21b 연결: 질문 닫기는 카드의 「새 지시 먼저」와 같은 검증 함수를 쓰고, 넣을 길을 고르기 전에 본다(소스 점검)', () => {

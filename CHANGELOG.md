@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- The button for waiting questions now stays above the input until you answer, even while the question is on screen.
+
 ## [1.11.1] - 2026-12-27
 
 ### Changed
