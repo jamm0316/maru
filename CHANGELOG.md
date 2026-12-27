@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-27
+
 ### Changed
 - On the Mac, Projects now sits below Done in the sidebar.
 
