@@ -96,3 +96,8 @@ t('프로젝트: 만들기·대화 열기·넣고 빼기(R1~R8, 실제 main 길)
     assert.deepStrictEqual(o.broken, ['read', '{broken'], '깨진 설정 파일은 덮어쓰지 않는다');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+t('띠 순서: 프로젝트는 작업 공간과 「완료」 묶음 아래(projects R9)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../renderer/index.html'), 'utf8');
+  const at = ['id="workspaces"', 'id="ws-done"', 'id="pjx-rail"', 'class="rail-sp"'].map((k) => html.indexOf(k));
+  assert.ok(at[0] > 0 && at.every((v, i) => i === 0 || v > at[i - 1]), String(at));
+});
