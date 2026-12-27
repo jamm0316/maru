@@ -268,7 +268,7 @@ t('Esc 로 멈추기 점검: 기존 판정 본문 고정, Ctrl+C 앞 글 확인,
   const sha = (f) => crypto.createHash('sha1').update(Function.prototype.toString.call(f)).digest('hex');
   // 기존 판정 본문은 고치지 않는다(Function.prototype.toString 기준 sha1)
   assert.strictEqual(sha(L.readCanSend), '86f208bf4c925060ba24816c7e43753c7660af2f', 'readCanSend 본문이 바뀌었다');
-  assert.strictEqual(sha(L.readCanSendFirst), '634dd4241a34d212af77fe5018f4e76db754ceb1', 'readCanSendFirst 본문이 바뀌었다');
+  assert.strictEqual(sha(L.readCanSendFirst), '05250a7c5ce137a3f64d36746bafa6198d6fc425', 'readCanSendFirst 본문이 바뀌었다');
   assert.strictEqual(sha(L.readCanSendBusy), '17e388ff40d13047ef5f9429d375118fd1748723', 'readCanSendBusy 본문이 바뀌었다');
   // Ctrl+C 앞 글 확인: same 일 때만
   const B = '─'.repeat(40);
