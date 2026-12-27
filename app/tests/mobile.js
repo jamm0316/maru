@@ -278,6 +278,12 @@ t('폰 누름과 보내기: 거절은 알리고 다시 보내며, 누르면 색�
   assert.ok(/function toast\([^\n]*document\.body\.appendChild/.test(m), '알림은 다시 그려도 남는 자리에 둔다');
   assert.ok(m.includes("const SEND_AGAIN = ['settling', 'rate'];"), '아무것도 쓰지 않은 거절만 다시 보낸다');
   const send = m.slice(m.indexOf('async function sendText('), m.indexOf('async function stopWork(')); assert.ok(send.indexOf("call('ws:activate', id)") > 0 && send.indexOf("call('ws:activate', id)") < send.indexOf("call('read:send'"), '보내기 전에 늘 작업 공간을 맞춘다');
+  // 기다리는 까닭(R30): 금방 가면 조용하고, 첫 말은 막 연 대화가 아니어도 오래 기다린다
+  const cut = (a, b) => m.slice(m.indexOf(a), m.indexOf(b, m.indexOf(a))); const S = { talkFor: 'w', talk: [] };
+  const n = new Function('st', 'T', cut('const NOTE_MS', 'function noteSync(') + cut('const isFirst', '\n') + '\nreturn { pendNote, isFirst };')(S, (k) => k);
+  assert.deepStrictEqual([500, 2000, 11000].map((d) => n.pendNote({ at: 0, first: true, okAt: 0 }, d)), ['', 'pdFirst', 'pdLong']); assert.deepStrictEqual([n.pendNote({ at: 0, okAt: 0 }, 2000), n.pendNote({ at: 0, okAt: 1 }, 2000)], ['pdSend', '']);
+  assert.ok(n.isFirst('w') && !n.isFirst('x')); S.talk.push({ role: 'user', at: 1 }); assert.ok(!n.isFirst('w'));
+  assert.ok(/const limit = first \? YOUNG_MS : SEND_AGAIN_MS/.test(send), '첫 말은 6초 만에 포기하지 않는다');
   assert.ok(/touch-action:manipulation/.test(css) && /\.send\.press\{background:var\(--gold\)/.test(css) && /\.toast\{position:fixed/.test(css));
   // 보내는 중인 글은 저장해 두고, 기록에 오른 말만 임시 말풍선을 거둔다
   const st = { drafts: new Map([['a', '이어 쓴 글']]), pends: [{ id: 'w', dk: 'a', text: '보내는 글', since: 5, okAt: 0 }], talkFor: 'w', talk: [], cur: 'w' }; const store = {};

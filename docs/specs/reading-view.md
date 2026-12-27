@@ -75,7 +75,7 @@
 | 길 | 조건 | 함수 |
 |---|---|---|
 | 쉬는 중 | 마지막 기록이 정상 종료(Stop)이고, 사용자가 터미널에 입력하지 않았고, 출력이 가라앉았고, 입력줄이 비어 있다 | `readCanSend` |
-| 첫 메시지 | 이 pty 에 훅 기록이 없고, claude 실행 줄 뒤 입력이 없고, 출력이 1초 조용하고, claude 가 뜬 지 2초 지났다 | `readCanSendFirst`, `firstSendVerdict` |
+| 첫 메시지 | 이 pty 에 훅 기록이 없고, claude 실행 줄 뒤 입력이 없고, 출력이 1초(claude 가 뜬 지 5초가 지났으면 0.4초) 조용하고, claude 가 뜬 지 2초 지났다 | `readCanSendFirst`, `firstSendVerdict` |
 | 작업 중 | 권한 확인 중이 아니고, 열린 도구 호출이 3초보다 오래됐다. 대기열에 넣거나 Ctrl+X Ctrl+S 로 지금 보낸다 | `readCanSendBusy`, `busySendVerdict`, `nowSendVerdict`, `queuedNowVerdict`(R49) |
 
 ### 부가 기능
