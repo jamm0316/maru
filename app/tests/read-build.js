@@ -88,6 +88,12 @@ t('활동 상자 머리(C안): 문구 키 한영 짝·머리 누르기·aria-exp
   assert.ok(/\.read-act:not\(\.is-open\) \.read-act-rows-host\{display:none\}/.test(css), '목록은 평소 접힌다');
   assert.ok(/\.read-act-err\{color:var\(--mute\)/.test(css), '오류 글은 경고색이 아니다');
 });
+t('답변 글의 줄: 글만 720px 에서 줄을 바꾸고 표·코드에는 걸지 않는다(ui-theme R14)', () => {
+  const css = srcText('renderer/style.css');
+  assert.ok(css.includes('.read-a>:is(p,ul,ol,blockquote,.read-h){max-width:720px;word-break:keep-all}'), '글만 고른다');
+  assert.ok(css.includes('html[lang="en"] .read-a>:is(p,ul,ol,blockquote,.read-h){word-break:normal}'), '영문은 되돌린다');
+  assert.ok(/\.read-col\{width:100%;max-width:1200px/.test(css), '대화 폭은 그대로 둔다');
+});
 t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신호 연결이 있다(원문 검사)', () => {
   const core = srcText('renderer/renderer-core.js'); const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
   assert.ok(!/readPeek|read-peek|read\.peek/.test(core + css + fs.readFileSync(path.join(APP_DIR, 'i18n.js'), 'utf8')), '미리보기 흔적이 없다');

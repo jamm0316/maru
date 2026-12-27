@@ -10,6 +10,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 - On the Mac, Projects now sits below Done in the sidebar.
+- Replies are easier to read: headings sit closer to the text they introduce, list items have more room, and on the Mac text wraps at a comfortable width and no longer splits Korean words. Tables and code still use the full width.
 
 ## [1.11.0] - 2026-12-26
 
