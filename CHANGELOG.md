@@ -15,6 +15,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - When you give a sub-session a different instruction, its waiting question closes and the instruction goes in.
 - Question cards are simpler: no outer box, and the choices sit in one list. After you answer, a one-line record stays in the chat. If a waiting question has scrolled out of view, a button above the input takes you back to it.
 - Opening a file preview now narrows the chat beside it instead of covering it. The chat follows when you drag the preview or resize the window, and returns to its width when you close it.
+- On the phone, drafts, prompts and commands in a box now wrap to the screen, so you read them by scrolling down instead of sideways. Diagrams drawn with line characters keep their shape.
 
 ## [1.11.0] - 2026-12-26
 
