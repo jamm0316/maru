@@ -445,3 +445,13 @@ t('모바일 파일 보기(R7·R9·R28): 마루 기록·기억·비밀값과 닫
   const s = srcText('main/files.js'); assert.ok(s.indexOf('if (e.mobile && !phoneOk(e, w, v.path))') > 0 && s.indexOf('if (e.mobile && !phoneOk(e, w, v.path))') < s.indexOf('readHead(v.path, L.FILE_IMG_MAX)'), '읽기 전에 본다');
   assert.ok(srcText('main/mobile.js').includes('company: dev.company === true }'));
 });
+t('모바일 글 상자(R31): 초안·프롬프트는 줄을 바꿔 위아래로만 읽고, 선으로 그린 그림만 그대로 둔다', () => {
+  const css = srcText('renderer/mobile/m.css'); const m = srcText('renderer/mobile/m.js');
+  const pre = css.match(/^\.m pre\{([^}]*)\}/m)[1]; assert.ok(/white-space:pre-wrap;overflow-wrap:anywhere/.test(pre) && !/overflow-x/.test(pre));
+  assert.ok(/^\.m pre\.art\{white-space:pre;overflow-wrap:normal;overflow-x:auto\}/m.test(css));
+  const isArt = new Function(m.match(/^const isArt = .*$/m)[0] + ' return isArt;')();
+  assert.strictEqual(isArt('안녕하세요.\n\n────────\n긴 초안입니다'), false, '구분선은 그림이 아니다');
+  assert.strictEqual(isArt('grep a | sort\ncat b | wc -l'), false);
+  assert.strictEqual(isArt('app\n├── lib\n└── main'), true);
+  assert.ok(m.includes("el('pre', isArt(s) ? 'art' : '')"));
+});
