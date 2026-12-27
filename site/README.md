@@ -19,13 +19,17 @@ For a new release build, run `site/set-release.sh <path to dmg> <version>` from 
 
 `index.html` holds the structure, `copy.js` every string (Korean and English), `main.js` the scenes.
 
-- The first scene is one night on a ridge ("maru" is also Korean for a ridge). Scrolling gathers the lights into conversations, puts them out one by one, and settles them around Maru.
-- "Spend a day with Maru" (`#try`) is played by the visitor: a choice on Monday, the night, a new conversation on Tuesday, a question, the draft. Every line is written in advance and takes no typed input. In `index.html`, `data-s` names the moments a line is on screen and `data-if` the choice it belongs to; `main.js` only moves between moments. Nothing is stored or sent.
+- Maru is the subject. The story's headings are lines Maru says while it works: "All done." on the first screen, then "I'm on it.", "Quick question.", "I remember.", and "What should I fetch next?" at the end. Claude appears only as a requirement and in the FAQ. The principles behind it are in the team knowledge database in Notion (marketing).
+- The first screen says why, how and what, in that order: you don't have to do it all yourself, Maru finishes what you hand off, and a small line for the Mac and the subscription. The line above the heading says what Maru is, because the heading alone does not.
+- Maru sits with a scroll in its mouth there: the finished work. `dog.hold` in `main.js` turns the scroll on, and `make-dog.js` adds it to the dog.
+- The three moments (`#how`) each show one picture that plays once when it comes into view (`.play.on`). With reduced motion the picture stands finished.
+- The shop and the data are made up, and the page says so.
+- What the page may promise: Maru splits up work, asks, remembers and reports back. Never "everything", "always", "only Maru" or a number of hours saved.
 - Do not show Maru being corrected or told the same thing twice. The point of the page is that you don't have to.
+- The page never asks for a terminal, as in the app. The one-line install lives in the repository README.
 - On a phone the download buttons send the page's address to the visitor's Mac, because a phone cannot open the dmg.
 - App pictures are HTML, not screenshots, so both languages stay sharp.
-- With reduced motion on, the first scene becomes one still picture with its lines below.
-- The violet, navy and rose light belongs to the sky only. Orange (`--attn`) means "waiting for you" and nothing else.
+- The violet, navy, blue and rose light belongs to the sky only. Orange (`--attn`) means "waiting for you" and nothing else.
 
 ## Font
 
@@ -33,7 +37,7 @@ For a new release build, run `site/set-release.sh <path to dmg> <version>` from 
 
 ## Maru pictures
 
-The logo, favicon, link preview (`og.png`) and the still dog (`maru-sit.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog is `assets/dog3d.js`, built from `app/renderer/mobile/dog3d.js` by `node make-dog.js`. Run it again when the source changes. One canvas moves between the three places it appears, because a page may hold few WebGL contexts.
+The logo, favicon, link preview (`og.png`) and the still dogs (`maru-sit.webp`, `maru-hold.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog is `assets/dog3d.js`, built from `app/renderer/mobile/dog3d.js` by `node make-dog.js`. Run it again when the source changes. One canvas moves between the three places it appears, because a page may hold few WebGL contexts.
 
 ## Copy check
 
