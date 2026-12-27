@@ -172,18 +172,24 @@
   }
   // @MX:ANCHOR [wg-pass] 창·저장값·내용이 바뀔 때 위젯 자리와 칩을 다시 맞춘다
   // @MX:SPEC docs/specs/app-shell.md
+  let wgLeftUsed = false; // 왼쪽 영역에 펼친 위젯이 있는지
   function wgPass() { // 멱등: 창 크기·저장값·내용·미리보기 칸이 바뀔 때마다 부른다
     if (!wgLayer) return;
     const r = colsEl.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return;
     if (wgDrag && (wgDrag.sw !== Math.floor(r.width) || wgDrag.sh !== Math.floor(r.height))) { wgUp(null, true); return; } // 끄는 중에 창 크기가 바뀌면 끌기를 취소하고 원래 자리로 되돌린다(wgUp 이 다시 맞춘다)
-    const colW = Lib.layoutColW(r.width, colwPos, colwR); colsEl.style.setProperty('--col-w', colW + 'px');
-    wgGut = Lib.layoutGutters(r.width, r.height, colW, colwPos); colsEl.style.setProperty('--col-x', wgGut.colX + 'px'); colwSync(colW, r.width);
+    const colW = Lib.layoutColW(r.width, colwPos, colwR);
+    wgGut = Lib.layoutGutters(r.width, r.height, colW, colwPos);
     wgRes = Lib.layoutResolve(wgDrag ? wgDrag.cand : wgEff(), wgGut); // 끄는 중에는 놓을 자리를 가정한 배치(다른 위젯이 밀려난 모양)
     const prevOpen = !$('prev').hidden;
+    // 미리보기 칸이 열려 있으면 대화 칼럼이 칸 옆까지만 온다(R18 (7)). 위젯 배치는 줄기 전 칼럼으로 셈하므로 닫으면 그대로 돌아온다
+    if (!wgDrag) wgLeftUsed = WG_DEFS.some((d) => { const x = wgRes[d.id]; return !!(x && x.open && x.rect) && x.side === 'L' && wgShownNow(d.id); }); // 위젯을 끄는 동안은 칼럼이 움직이지 않게 그대로 둔다
+    const col = Lib.layoutPrevCol(wgGut, prevOpen ? prevWNow : 0, wgLeftUsed);
+    for (const [k, v] of [['--col-w', col.w], ['--col-x', col.x], ['--col-w0', colW], ['--col-x0', wgGut.colX]]) colsEl.style.setProperty(k, v + 'px');
+    colwSync(colW, r.width, prevOpen);
     colsEl.classList.toggle('prev-left', wgGut.pos === 'R');
     for (const d of WG_DEFS) {
       const e = wgEls.get(d.id); if (!e) continue; const x = wgRes[d.id];
-      const show = !!(x && x.open && x.rect) && !(prevOpen && (wgGut.merged || x.side === 'R' || colsEl.classList.contains('prev-big'))) && wgShownNow(d.id); // 미리보기 칸이 열려 있는 동안 칸이 덮는 영역(C 는 오른쪽, L·R 은 합쳐진 영역 전체)의 위젯은 숨긴다
+      const show = !!(x && x.open && x.rect) && !(prevOpen && (wgGut.merged || x.side === 'R' || col.cover || colsEl.classList.contains('prev-big'))) && wgShownNow(d.id); // 미리보기 칸이 열려 있는 동안 칸이 덮는 영역(C 는 오른쪽, L·R 은 합쳐진 영역 전체)의 위젯은 숨긴다
       const floating = wgDrag && wgDrag.id === d.id && wgDrag.mode === 'move'; // 끄는 위젯은 포인터를 따라 떠 있다
       if (!floating) {
         const fresh = e.sh.hidden && show; e.sh.hidden = !show;
@@ -326,11 +332,11 @@
   function colwApply(w, sw) { // 원하는 칼럼 폭에 가장 가까운 위젯 열 수(1~4)로 맞춘다. 자동과 같은 폭이면 비운다
     colwPick(Lib.layoutColNFor(sw, colwPos, w), sw);
   }
-  function colwSync(colW, sw) { // 손잡이 자리·값. 위젯을 끄는 중이거나 무대가 560 보다 좁으면 숨긴다
+  function colwSync(colW, sw, prevOn) { // 손잡이 자리·값. 위젯을 끄는 중이거나 무대가 560 보다 좁거나 미리보기 칸이 열려 있으면 숨긴다
     if (!colwHs.L) return;
     const max = colwMax(sw); const t = T('colw.title');
     for (const side of ['L', 'R']) {
-      const show = sw >= COLW_MIN && !wgDrag && colwEdge(side);
+      const show = sw >= COLW_MIN && !prevOn && !wgDrag && colwEdge(side);
       const h = colwHs[side]; if (h.hidden === show) h.hidden = !show; if (!show) continue;
       h.style.left = (side === 'L' ? wgGut.colX - 8 : wgGut.colX + colW) + 'px'; // 칼럼 바깥에 둔다(칼럼 안 스크롤바를 덮지 않게)
       wgSet(h, 'aria-valuenow', String(colW)); wgSet(h, 'aria-valuemin', String(COLW_MIN)); wgSet(h, 'aria-valuemax', String(max)); wgSet(h, 'aria-label', t); wgSet(h, 'title', t);

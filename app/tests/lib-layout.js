@@ -8,6 +8,20 @@ t('layoutGutters: 무대 1376×844 에서 양 여백은 칼럼 720 양옆, 칼�
   const n = L.layoutGutters(836, 700, L.layoutColW(836, 'C', null)); assert.ok(n.L.w < L.LAYOUT_COL_W1 && n.R.w < L.LAYOUT_COL_W1); // 좁으면 0열
   const odd = L.layoutGutters(1101, 800, L.layoutColW(1101, 'C', null)); assert.strictEqual(odd.R.x, odd.colX + odd.colW + 16); assert.strictEqual(odd.L.w, odd.R.w); // 오른쪽 시작점을 8 배수로 올리지 않는다
 });
+t('layoutPrevCol(app-shell R18 (7)): 미리보기 칸이 열리면 대화 칼럼은 칸 옆 12px 까지만 오고, 닿지 않으면 그대로다', () => {
+  const at = (sw, pos, n, pw, used) => { const g = L.layoutGutters(sw, 844, L.layoutColW(sw, pos, n), pos); return [g, L.layoutPrevCol(g, pw, used)]; };
+  const [g0, c0] = at(1376, 'L', null, 0, false); assert.deepStrictEqual(c0, { x: g0.colX, w: g0.colW, cut: false, cover: false }, '닫혀 있으면 그대로');
+  const [g1, c1] = at(3120, 'L', null, 480, false); assert.strictEqual(c1.cut, false, '넓어서 닿지 않는다'); assert.strictEqual(c1.w, g1.colW);
+  const [, c2] = at(1105, 'L', null, 480, false); assert.deepStrictEqual(c2, { x: 16, w: 1105 - 16 - 480 - 12 - 16, cut: true, cover: false });
+  const [g3, c3] = at(1376, 'R', null, 480, false); assert.strictEqual(c3.x, 508); assert.strictEqual(c3.x + c3.w, g3.colX + g3.colW, '칸이 왼쪽이면 오른쪽 끝은 그대로');
+  const [g4, c4] = at(1376, 'C', null, 480, true); assert.deepStrictEqual([c4.x, c4.w, c4.cover], [g4.colX, 1376 - 508 - g4.colX, false], '왼쪽 위젯은 그대로 둔다');
+  const [, c5] = at(1100, 'C', null, 480, true); assert.deepStrictEqual([c5.x, c5.w, c5.cover], [16, 576, true], '560 보다 좁아지면 왼쪽 위젯 자리까지 쓴다');
+  const [, c6] = at(1376, 'C', null, 480, false); assert.deepStrictEqual([c6.x, c6.w, c6.cover], [16, 852, false], '왼쪽이 비었으면 그 자리를 쓴다');
+  for (let sw = 604; sw < 2600; sw += 37) for (const pos of ['L', 'C', 'R']) for (const used of [true, false]) for (const want of [360, 480, 5000]) {
+    const pw = L.prevWClamp(want, sw); const [, c] = at(sw, pos, null, pw, used); const k = [sw, pos, used, want].join(' ');
+    assert.ok(c.w >= 280 && c.x >= 0 && c.x + c.w <= sw, k); assert.ok(pos === 'R' ? c.x >= 16 + pw + 12 : c.x + c.w <= sw - 16 - pw - 12, '겹치지 않는다 ' + k);
+  }
+});
 t('layoutColW: 위젯 열은 176 고정, 대화 칼럼은 남는 폭 전부(상한 없음). 자동은 대화가 910 이상 남는 가장 많은 열(가운데 2→1, 왼쪽·오른쪽 4→1), 고른 열 수는 560 까지 지키고 모자라면 줄인다', () => {
   assert.strictEqual(L.LAYOUT_COL_W1, 176); assert.deepStrictEqual([L.layoutAreaW(1), L.layoutAreaW(2), L.layoutAreaW(3), L.layoutAreaW(4)], [176, 364, 552, 740]); assert.strictEqual(L.layoutColW(0, 'C', null), 910);
   for (const [sw, pos, n, cw, cols] of [[1376, 'C', null, 960, [1, 1]], [1728, 'C', null, 936, [2, 2]], [2560, 'C', null, 1768, [2, 2]], [3120, 'L', null, 2332, [0, 4]], [1376, 'L', null, 964, [0, 2]], [1728, 'R', null, 940, [4, 0]], [1440, 'L', null, 1028, [0, 2]],

@@ -2145,7 +2145,8 @@ body.mod .rail:not(.open) .ws-main>.kbd{display:block;position:absolute;top:0;ri
 .cols.stage{justify-content:flex-start}
 .cols.stage>.read-wrap,.cols.stage>.term-wrap{flex:0 0 auto;width:var(--col-w);margin:16px 0 16px var(--col-x);box-sizing:border-box}
 .cols.stage>.read-wrap[hidden]{display:none}
-.cols.stage .term-wrap.folded{left:var(--col-x);margin:0;transform:none;width:var(--col-w)}
+.cols.stage .term-wrap.folded{left:var(--col-x0,var(--col-x));margin:0;transform:none;width:var(--col-w0,var(--col-w))} /* 안 보이는 터미널은 미리보기 칸이 열려도 폭을 지킨다(세션 화면을 다시 그리지 않게) */
+.cols.stage.prev-ease>.read-wrap{transition:width .2s ease,margin-left .2s ease}
 .cols.stage>.prev-wrap{position:absolute;z-index:6;top:16px;bottom:16px;right:16px;width:var(--prev-w,480px);max-width:calc(100% - 32px);border:1px solid var(--line);box-shadow:var(--shadow-1)}
 .cols.stage.prev-left>.prev-wrap{right:auto;left:16px}
 .cols.stage>.prev-wrap[hidden]{display:none}

@@ -15,6 +15,7 @@
     }
   });
   // ---- 칸 폭 끌기·크게 보기·확대·짚기(file-preview R1~R3) ----
+  let prevWNow = 0; // 지금 칸 폭(px). wgPass 가 대화 칼럼을 칸 옆까지만 놓을 때 읽는다
   let prevWUser = null; let prevWRead = false; // 끌어서 정한 폭(px). null 이면 기본 폭. 저장값은 처음 펼 때 colsStore 일 때만 읽는다(시험 화면은 읽지도 쓰지도 않는다)
   let prevZoom = 1; let prevKind = ''; let prevPinOn = false; let prevPins = []; let prevBubPin = null;
   const prevToolsEl = $('prev-tools'); const prevGrip = $('prev-grip'); const prevPinHint = $('prev-pin-hint');
@@ -76,8 +77,10 @@
   // 폭 끌기: 칸의 안쪽 가장자리(대화 칼럼 쪽). 두 번 누르면 기본 폭. 방향키로 24px 씩
   let prevDragW = null;
   function prevWSet(w, save) {
-    const c = Lib.prevWClamp(w, colsEl.clientWidth); if (c === null) return;
-    prevWUser = c; colsEl.style.setProperty('--prev-w', c + 'px');
+    const c = Lib.prevWClamp(w, colsEl.getBoundingClientRect().width); if (c === null) return;
+    if (c === prevWNow && !(prevDragW && prevDragW.moved)) return; // 폭이 그대로면 저장값을 덮지 않는다(좁은 창에서 누르기만 해도 넓은 창의 폭을 잃지 않게)
+    if (prevDragW) { prevDragW.moved = true; colDragging = true; } // 끄는 동안 터미널 맞춤을 묶는다(doFit)
+    prevWUser = c; prevWNow = c; colsEl.style.setProperty('--prev-w', c + 'px');
     if (save) { if (colsStore) { try { localStorage.setItem(Lib.PREV_W_KEY, String(c)); } catch (x) { /* 무시 */ } } layoutPrev(); }
   }
   const prevGripSign = () => (colsEl.classList.contains('prev-left') ? 1 : -1); // 오른쪽에 붙은 칸은 왼쪽으로 끌면 넓어진다
@@ -92,7 +95,7 @@
     if (!prevDragW || e.pointerId !== prevDragW.id) return; prevWSet(prevDragW.w + prevGripSign() * (e.clientX - prevDragW.x), false);
     if (!prevDragRaf) prevDragRaf = requestAnimationFrame(() => { prevDragRaf = 0; if (!prevEl.hidden) { wgPass(); prevPinsPlace(); } });
   });
-  const prevGripEnd = (e) => { if (!prevDragW || (e && e.pointerId !== prevDragW.id)) return; prevDragW = null; prevGrip.classList.remove('drag'); document.body.classList.remove('prev-dragging'); prevWSet(prevWUser, true); };
+  const prevGripEnd = (e) => { if (!prevDragW || (e && e.pointerId !== prevDragW.id)) return; if (prevDragW.moved) prevWSet(prevWUser, true); prevDragW = null; colDragging = false; prevGrip.classList.remove('drag'); document.body.classList.remove('prev-dragging'); doFit(); };
   prevGrip.addEventListener('pointerup', prevGripEnd); prevGrip.addEventListener('pointercancel', prevGripEnd);
   prevGrip.addEventListener('dblclick', () => { prevWUser = null; if (colsStore) { try { localStorage.removeItem(Lib.PREV_W_KEY); } catch (x) { /* 무시 */ } } layoutPrev(); });
   prevGrip.addEventListener('keydown', (e) => {

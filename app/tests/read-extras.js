@@ -1238,8 +1238,9 @@ t('만든 파일: 미리보기 통로는 id 와 토큰만 받고, 읽기 전에 
   for (const k of ['files.title', 'files.gone', 'files.out', 'prev.open', 'prev.reveal', 'prev.close', 'prev.list', 'prev.gone', 'prev.cut', 'prev.fail', 'prev.card.secret', 'prev.reloaded']) assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k);
   assert.ok(/\.files\.jsonl/.test(fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'talk-log.sh'), 'utf8')), '훅이 기록을 쓴다');
 });
-t('미리보기 칸 폭·확대(file-preview R1·R2): 폭은 360px~무대-32px, 저장값은 정수만, 배율은 50%~300% 단계로', () => {
-  assert.strictEqual(L.prevWClamp(200, 1400), 360); assert.strictEqual(L.prevWClamp(700.4, 1400), 700); assert.strictEqual(L.prevWClamp(5000, 1400), 1368);
+t('미리보기 칸 폭·확대(file-preview R1·R2): 폭은 대화 칼럼과 나눠 쓰고(둘 다 360px 이상, 좁으면 반씩), 저장값은 정수만, 배율은 50%~300% 단계로', () => {
+  assert.strictEqual(L.prevWClamp(200, 1400), 360); assert.strictEqual(L.prevWClamp(700.4, 1400), 700); assert.strictEqual(L.prevWClamp(5000, 1400), 996, '대화 칼럼 360px 을 남긴다');
+  assert.strictEqual(L.prevWClamp(480, 700), 328, '좁으면 반씩'); assert.strictEqual(L.prevWClamp(100, 700), 328); assert.strictEqual(L.prevWClamp(480, 590), 480, '나눌 수 없으면 덮는다');
   assert.strictEqual(L.prevWClamp(500, 300), 360, '무대가 좁아도 최소 폭'); assert.strictEqual(L.prevWClamp(NaN, 1400), null); assert.strictEqual(L.prevWClamp(800, undefined), 800);
   assert.strictEqual(L.prevWLoad('640'), 640); assert.strictEqual(L.prevWLoad('12'), null); assert.strictEqual(L.prevWLoad('6.5'), null); assert.strictEqual(L.prevWLoad(null), null); assert.strictEqual(L.prevWLoad('9999'), null);
   assert.strictEqual(L.prevZoomStep(1, 1), 1.1); assert.strictEqual(L.prevZoomStep(1, -1), 0.9); assert.strictEqual(L.prevZoomStep(3, 1), 3); assert.strictEqual(L.prevZoomStep(0.5, -1), 0.5);

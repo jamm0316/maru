@@ -300,12 +300,16 @@ function qlInline(html, att) {
 const PREV_W_DEF = 480; const PREV_W_MIN = 360; const PREV_READ_MIN = 360;
 function prevOver(readW, prevW) { return !(Number.isFinite(readW) && Number.isFinite(prevW)) || readW - prevW - 12 < PREV_READ_MIN; }
 // ---- 미리보기 칸의 폭·확대·짚기(file-preview R1~R3) ----
-// 끌어서 바꾼 칸 폭: 360px 아래로는 줄지 않고, 무대 폭에서 양옆 여백(32px)을 뺀 것보다 넓어지지 않는다. 값이 이상하면 null
-const PREV_W_KEY = 'maru.prevw.v1';
+// 끌어서 바꾼 칸 폭: 대화 칼럼과 무대를 나눠 쓴다. 둘 다 360px 아래로 줄지 않는다. 무대에서 바깥 여백(16×2)과 둘 사이(12)를 뺀 폭이 720px 이 안 되면 반씩 나누고,
+// 560px 도 안 되면(반씩 나눠도 280px 미만) 나누지 않고 칸이 대화를 덮는다(그때는 무대 폭 − 32px 까지). 값이 이상하면 null
+const PREV_W_KEY = 'maru.prevw.v1'; const PREV_SPLIT_GAP = 44; const PREV_SPLIT_MIN = 280;
 function prevWClamp(w, stageW) {
   if (!Number.isFinite(w)) return null;
-  const max = Number.isFinite(stageW) ? Math.max(PREV_W_MIN, Math.floor(stageW) - 32) : Infinity;
-  return Math.round(Math.max(PREV_W_MIN, Math.min(max, w)));
+  if (!Number.isFinite(stageW)) return Math.round(Math.max(PREV_W_MIN, w));
+  const room = Math.floor(stageW) - PREV_SPLIT_GAP;
+  if (room < 2 * PREV_SPLIT_MIN) return Math.round(Math.max(PREV_W_MIN, Math.min(Math.floor(stageW) - 32, w)));
+  const read = Math.min(PREV_READ_MIN, Math.floor(room / 2)); const min = Math.min(PREV_W_MIN, room - read);
+  return Math.round(Math.max(min, Math.min(room - read, w)));
 }
 // 저장값 읽기: 360~4000 사이의 정수만 받는다. 아니면 null(기본 폭을 쓴다)
 function prevWLoad(raw) { const n = Number(raw); return Number.isInteger(n) && n >= PREV_W_MIN && n <= 4000 ? n : null; }
