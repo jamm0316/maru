@@ -65,12 +65,12 @@ t('연결: 질문 띠 IPC·미리 불러오기·렌더러 파일·문구', () =>
   const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
   assert.ok(pre.includes("kidAsks: (parentId) => ipcRenderer.invoke('kidask:list'") && pre.includes("kidAnswer: (parentId, id, idx) => ipcRenderer.invoke('kidask:answer', String(parentId), String(id), Number(idx))"));
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
-  assert.ok(html.includes('id="read-kidq"') && html.indexOf('renderer-kids.js') > html.indexOf('renderer-read.js'));
-  const body = html.slice(html.indexOf('id="read-body"'), html.indexOf('class="read-input-wrap"'));
-  assert.ok(body.indexOf('id="read-kidq"') > body.indexOf('id="read-ask"'), '하위 세션 질문은 입력창 위 띠가 아니라 대화 맨 아래, 마루의 질문 카드 다음에 있다(사용자 요청 2026-12-14)');
+  assert.ok(html.indexOf('renderer-kids.js') > html.indexOf('renderer-read.js'));
+  const rd = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-read.js'), 'utf8');
+  assert.ok(!html.includes('id="read-kidq"') && /putKids\(it\.at\); const n = readItemEl/.test(rd) && /putMarks\(null\); putKids\(null\);/.test(rd), '하위 세션 질문은 맨 아래에 붙어 있지 않고 물은 시각의 자리에 대화 항목으로 놓인다(사용자 결정 2026-12-28)');
   const rk = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
   assert.ok(!/innerHTML/.test(rk), 'textContent 로만 그린다');
-  for (const k of ['read.kid.note', 'read.kid.note.named', 'read.kid.go', 'read.kidq.aria', 'read.kidq.title', 'read.kidq.open', 'read.kidq.more', 'read.kidq.sent', 'read.kidq.fail', 'read.kidq.gone']) {
+  for (const k of ['read.kid.note', 'read.kid.note.named', 'read.kid.go', 'read.kidq.aria', 'read.kidq.title', 'read.kidq.open', 'read.kidq.log.answered', 'read.kidq.log.moved', 'read.kidq.log.skipped', 'read.kidq.fail', 'read.kidq.gone']) {
     for (const lg of ['ko', 'en']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
   }
 });
@@ -80,14 +80,66 @@ t('child R21a: 하위 세션의 질문 도구 카드를 마루 화면에 올리�
   assert.ok(/if \(!it \|\| it\.kind === 'form' \|\|/.test(kids), '선택지 띠 답(kidask:answer)으로는 질문 도구 카드에 보내지 않는다');
   const op = fs.readFileSync(path.join(APP_DIR, 'main', 'open-past.js'), 'utf8');
   const h = op.slice(op.indexOf("ipcMain.handle('kidask:form-answer'")); const hb = h.slice(0, h.indexOf('\n});'));
-  const order = ['SYS.wsFrom(e, parentId)', "(payload.action !== 'answer' && payload.action !== 'chat')", 'par.id !== S.activeId', 'wsOf(kidId)', 'w.parentId !== par.id', 'return askAnswerFor(w, payload)'].map((x) => hb.indexOf(x));
+  const order = ['SYS.wsFrom(e, parentId)', "(payload.action !== 'answer' && payload.action !== 'chat')", 'par.id !== S.activeId', 'wsOf(kidId)', 'w.parentId !== par.id', 'askAnswerFor(w, payload)'].map((x) => hb.indexOf(x));
   assert.ok(order.every((x) => x >= 0) && order.every((x, i) => i === 0 || x > order[i - 1]), '검증 순서: ' + order.join());
   const ra = op.slice(op.indexOf("ipcMain.handle('read:ask-answer'")); assert.ok(/if \(w\.id !== S\.activeId\) return \{ ok: false, reason: 'inactive' \};\n  return askAnswerFor\(w, payload\);/.test(ra), '자기 카드는 지금처럼 활성 작업 공간만');
   const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
   assert.ok(/kidFormAnswer: \(parentId, kidId, payload\) => ipcRenderer\.invoke\('kidask:form-answer'[^\n]*action: payload\.action === 'chat' \? 'chat' : 'answer'/.test(pre), '답 보내기와 chat 만 넘긴다(터미널 없음)');
   const rk = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
-  assert.ok(/if \(it\.kind === 'form'\) \{ let n = kidFormEls\.get\(it\.id\);/.test(rk) && /window\.maru\.kidFormAnswer\(readCurId, it\.ws, \{ askId: a\.id, action, picks: action === 'answer' \? picks : \[\] \}\)/.test(rk) && !/label: /.test(rk.slice(rk.indexOf('const picks = a.questions'), rk.indexOf('kidFormAnswer(readCurId'))), '번호만 보낸다');
-  for (const lg of ['ko', 'en']) for (const k of ['read.kidq.form.foot', 'read.kidq.form.skip', 'read.kidq.form.skip.tip', 'read.kidq.form.skipped']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
+  assert.ok(/n: it\.kind === 'form' \? kidFormCard\(it\) : kidAskCard\(it\)/.test(rk) && /window\.maru\.kidFormAnswer\(readCurId, it\.ws, \{ askId: a\.id, action, picks: action === 'answer' \? picks : \[\] \}\)/.test(rk) && !/label: /.test(rk.slice(rk.indexOf('const picks = a.questions'), rk.indexOf('kidFormAnswer(readCurId'))), '번호만 보낸다');
+  for (const lg of ['ko', 'en']) for (const k of ['read.kidq.form.foot', 'read.kidq.form.skip', 'read.kidq.form.skip.tip']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
+});
+t('kidAskAt(child R21): 물은 시각을 대화 항목의 초로, 모르면 맨 끝', () => {
+  assert.strictEqual(L.kidAskAt(1500), 1.5);
+  for (const v of [0, null, undefined, NaN, '5']) assert.strictEqual(L.kidAskAt(v), Infinity);
+});
+t('tellClosesAsk·tellFromUser(child R21b): 질문 뒤에 온 사용자의 지시만 기다리는 질문을 닫는다', () => {
+  const ask = { id: 'a', at: 100 }; const q = (o) => [{ text: 'x', at: 100500, mode: 'inject', byUser: true, ...o }];
+  assert.strictEqual(L.tellClosesAsk(ask, q()), true); assert.strictEqual(L.tellClosesAsk(ask, q({ mode: null })), true, '예전 요청');
+  assert.strictEqual(L.tellClosesAsk(ask, q({ at: 99000 })), false, '질문보다 먼저 온 지시');
+  for (const o of [{ mode: 'after' }, { mode: 'fork' }, { memo: true }, { byUser: false }, { byUser: undefined }]) assert.strictEqual(L.tellClosesAsk(ask, q(o)), false, JSON.stringify(o));
+  assert.strictEqual(L.tellClosesAsk(null, q()), false); assert.strictEqual(L.tellClosesAsk({ at: NaN }, q()), false); assert.strictEqual(L.tellClosesAsk(ask, null), false);
+  assert.strictEqual(L.tellFromUser({}), true); assert.strictEqual(L.tellFromUser({ lastWakeAt: 50, saidAt: 60 }), true, '깨운 뒤 사용자가 말했다');
+  assert.strictEqual(L.tellFromUser({ lastWakeAt: 60, saidAt: 50, ptyInAt: 90, ptyInSrc: 'choice' }), false, '앱이 깨운 턴: 권한 허용은 말이 아니다'); assert.strictEqual(L.tellFromUser(null), false);
+});
+t('kidAskGone(child R21c): 사라진 선택지의 까닭. 이어 지시가 갔을 때만 「새 지시로 닫힘」, 잠깐 숨은 것은 다시 본다', () => {
+  const p = { id: 'r1', ws: 'k', at: 100 }; const of = (o) => () => o;
+  assert.deepStrictEqual(L.kidAskGone([p], [], [], of({ toldAt: 101, inAt: 102, last: 'r2', lastAt: 105 })), { moved: [p], keep: [] });
+  assert.deepStrictEqual(L.kidAskGone([p], [], [], of({ toldAt: 99, inAt: 0, last: 'r1' })), { moved: [], keep: [p] }, '일하는 중이라 잠깐 숨었다');
+  for (const o of [{ inAt: 101, last: 'r1' }, { last: 'r2' }, null]) assert.deepStrictEqual(L.kidAskGone([p], [], [], of(o)), { moved: [], keep: [] }, JSON.stringify(o));
+  assert.deepStrictEqual(L.kidAskGone([p], ['r1'], [], of({ toldAt: 101 })), { moved: [], keep: [] }, '아직 보인다');
+  assert.deepStrictEqual(L.kidAskGone([p], [], ['r1'], of({ toldAt: 101 })), { moved: [], keep: [] }, '카드에서 답했다');
+  for (const o of [{ toldAt: 300, saidAt: 200, last: 'r1' }, { toldAt: 300, last: 'r2', lastAt: 200 }, { toldAt: 100 + 25 * 3600000, last: 'r1' }]) assert.deepStrictEqual(L.kidAskGone([p], [], [], of(o)), { moved: [], keep: [] }, '지시 전에 이미 지나간 질문: ' + JSON.stringify(o));
+  assert.deepStrictEqual(L.kidAskGone(undefined, [], [], of(null)), { moved: [], keep: [] });
+});
+t('kidAskTold(child R21c): 지시가 선택지와 같은 글이면 답한 것이다', () => {
+  const o = ['push 해 줘', '그만'];
+  for (const x of ['push 해 줘', '「push 해  줘」', '사용자 답:\npush 해 줘.']) assert.strictEqual(L.kidAskTold(x, o), 'push 해 줘', x);
+  for (const x of ['push 해 줘 말고 멈춰', 'push 해 줘\n그만', '', null]) assert.strictEqual(L.kidAskTold(x, o), '', String(x));
+  assert.strictEqual(L.kidAskTold('x', null), '');
+});
+t('kidLog(child R21c): 같은 질문은 한 줄, 7일·60개, 그 마루의 그 대화에만', () => {
+  const r = (o) => ({ id: 'a', p: 'm', sid: 's', how: 'answered', title: '제목', q: '물음', a: '답', at: 1, ...o });
+  let l = L.kidLogAdd([], r(), 10); l = L.kidLogAdd(l, r({ how: 'moved', a: '무시' }), 11);
+  assert.deepStrictEqual(L.kidLogView(l, 'm', 's', 12), [{ id: 'a', how: 'moved', title: '제목', q: '물음', a: '', at: 1 }]);
+  assert.deepStrictEqual([L.kidLogView(l, 'x', 's', 12), L.kidLogView(l, 'm', 't', 12), L.kidLogView(l, 'm', null, 12), L.kidLogView(l, 'm', 's', 8 * 86400000)], [[], [], [], []]);
+  for (let i = 0; i < 70; i++) l = L.kidLogAdd(l, r({ id: 'n' + i }), 20); assert.strictEqual(l.length, 60);
+  assert.deepStrictEqual(L.kidLogClean([null, {}, r({ end: 5, how: 'x' }), r({ end: 'y' })], 9), []); assert.deepStrictEqual(L.kidLogClean('깨진 파일', 9), []);
+  assert.strictEqual([...L.kidLogAdd([], r({ q: '가'.repeat(500) }), 1)[0].q].length, 160);
+});
+t('child R21c 연결: 답하면 기록 줄, 지시로 닫으면 까닭을 넘기고, 화면 밖 질문 단추는 입력창 위에 있다(소스 점검)', () => {
+  const rk = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8'); const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
+  assert.ok(html.indexOf('id="read-kidq-jump"') > html.indexOf('class="read-input-wrap"') && html.indexOf('id="read-kidq-jump"') < html.indexOf('id="read-input"'));
+  assert.ok(/if \(r && r\.ok\) \{ kidAskLogged\(it, r\.log\); return; \}/.test(rk) && /function kidAskLogged\(it, log\) \{\n\s*kidAskSeq\+\+;/.test(rk), '나간 물음의 옛 답이 카드를 되살리지 않는다');
+  assert.ok(fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8').includes('seen.map((x) => x.id), kidAskedList(),'), '기다리는 사이 답한 것을 「새 지시로 닫힘」으로 덮지 않는다');
+  for (const lg of ['ko', 'en']) assert.ok(I.t(lg, 'read.kidq.jump', { n: 2 }).includes('2'));
+});
+t('child R21b 연결: 질문 닫기는 카드의 「새 지시 먼저」와 같은 검증 함수를 쓰고, 넣을 길을 고르기 전에 본다(소스 점검)', () => {
+  const kids = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
+  assert.ok(/OPEN\.askAnswerFor\(w, \{ askId: w\.ask\.id, action: 'chat' \}, 'moved'\)/.test(kids));
+  const p = kids.slice(kids.indexOf('function pumpTells()')); assert.ok(p.indexOf('if (tellCloseAsk(w)) continue;') > 0 && p.indexOf('if (tellCloseAsk(w)) continue;') < p.indexOf('tellPathOf(w, head.mode'));
+  assert.ok(/if \(src === 'read' \|\| src === 'user'\) w\.saidAt = w\.ptyInAt;/.test(fs.readFileSync(path.join(APP_DIR, 'main', 'workspaces.js'), 'utf8')), '사용자가 보낸 글만 말로 센다');
+  assert.ok(/if \(byRead\) w\.saidAt = nowMs;/.test(fs.readFileSync(path.join(APP_DIR, 'main', 'open-past.js'), 'utf8')), '마루의 질문 카드에 한 답도 말로 센다');
 });
 t('talkXsNote(child R23): 총괄에 세션 간 글로 들어온 보고를 보고 줄 모양으로, 한 덩이가 아니면 null', () => {
   const raw = '<cross-session-message from="s1" from-name="notification-filter-57">\n\nD-28 실패 로그 수정을 커밋했다: 7d483dff8\n- 실패 이벤트 행: …\n</cross-session-message>';
@@ -112,8 +164,8 @@ t('child R21 카드: 작업 공간을 옮기면 이전 카드를 바로 치우�
   const core = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-core.js'), 'utf8');
   const kd = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
   assert.ok(/function readReset\(\) \{[^\n]*if \(typeof kidAskClear === 'function'\) kidAskClear\(\); \}/.test(core));
-  assert.ok(/function kidAskClear\(\) \{ kidAskSeq\+\+; kidAskList = \[\];[^\n]*box\.hidden = true;/.test(kd));
-  assert.ok(kd.includes("b.disabled = kidAskBusy.has(it.id);") && kd.includes('const near = !readEl.hidden && readNearBottom();'));
+  assert.ok(/function kidAskClear\(\) \{ kidAskSeq\+\+; kidAskList = \[\];[^\n]*kidAskEls\.clear\(\);/.test(kd));
+  assert.ok(kd.includes("b.disabled = kidAskBusy.has(it.id);") && /const hold = readSurfHold; readRender\(\);/.test(kd));
   assert.ok(!/kidAskOpen/.test(kd), '접는 띠는 없다');
 });
 t('reportPlainText: 보고 창은 화면 블록 원문 대신 읽을 수 있는 줄을 보인다', () => {

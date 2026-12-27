@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  loadChildStores, setApproved, dirsOf, setDirs, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel, startWaiting, trustAuto
+  loadChildStores, setApproved, dirsOf, setDirs, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel, startWaiting, trustAuto, kidLogForm, kidLogDrop
 });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, readHead, fakeSquads } = ST;
@@ -227,8 +227,9 @@ function handleTellRequest(item) {
     if (trunk && forksOf(trunk).length >= L.FORK_MAX) { forkRefuse(w, parent, d.req.at, 'fork-max', item.name); return; }
   }
   const r = tellDeliver(w, text, d.req.at, mode);
-  if (r !== 'refused' && r !== 'full') { w.toldAt = Date.now(); if (w.done === true) { w.done = false; w.doneAt = null; } } // 전달됐을 때만 완료 묶음에서 작업 공간 목록으로 되돌린다
+  if (r !== 'refused' && r !== 'full') { w.toldAt = Date.now(); w.toldText = String(d.req.prompt).slice(0, 4000); if (w.done === true) { w.done = false; w.doneAt = null; } } // 전달됐을 때만 완료 묶음에서 작업 공간 목록으로 되돌린다
   const qd = r === 'queued' ? w.tellQueue[w.tellQueue.length - 1] : null;
+  if (qd && L.tellFromUser(parent)) { qd.byUser = true; if (w.ask) setImmediate(pumpTells); } // 떠 있는 질문을 닫고 들어간다(R21b)
   childLog(r === 'refused' ? 'refused' : 'told', r === 'queued' && qd ? 'queued-' + qd.why : r, item.name);
   tellLogSet(w, d.req.at, r, qd ? qd.why : null); // 보낸 쪽(child.py tell·ws list)이 결과와 까닭을 읽는다
   if (r === 'full') { refuseChild('tell-full', item.name, d.parentId); return; }
@@ -478,6 +479,12 @@ function tellBusy(w, head) {
   try { pr = READ.readSendBusy(w, head.text, { tell: true }); } catch { done(null); return; }
   Promise.resolve(pr).then(done, () => done(null));
 }
+// 하위 세션이 질문 도구로 기다리는데 사용자가 다른 지시를 했다(R21b, 사용자 결정 2026-12-28): 카드의 「답하지 않고 새 지시 먼저」와 같은 답으로 질문을 닫는다. 권한 확인 창에는 쓰지 않는다(w.ask 는 질문 도구뿐)
+function tellCloseAsk(w) {
+  if (!w.ask || ASK.askDoneOf(w).includes(w.ask.id) || !L.tellClosesAsk(w.ask, w.tellQueue)) return false;
+  const r = OPEN.askAnswerFor(w, { askId: w.ask.id, action: 'chat' }, 'moved'); if (!r.ok) return false; // 못 닫았으면 카드가 남고 다음 번(2초)에 다시 본다
+  childLog('told', 'ask-closed', w.id); return true;
+}
 // 기다리는 이어 지시를 보낸다(2초마다): 작업 공간마다 하나씩, 보낼 수 있을 때만. 기다린 시간이 L.tellWaitMs(mode)(예전·inject 30분, after 12시간)를 넘으면 버리고 마루에게 알린다.
 // 고르는 순서(R36·R37): 대기열 앞에서부터 지금 넣을 수 있는 첫 지시. 같은 방식끼리는 순서를 지키고, 끼워넣기는 결과를 기다리는 after·예전 대기를 앞지른다
 function pumpTells() {
@@ -503,6 +510,7 @@ function pumpTells() {
     for (const x of w.tellQueue.slice()) {
       if (now - x.at > L.tellWaitMs(x.mode)) { if (w.tellLeft && w.tellLeft.text === x.text) { tellUnsent(w, x); continue; } tellDrop(w, x); tellLogSet(w, x.reqAt, 'timeout', x.why); if (parent && x.memo !== true) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); }
     }
+    if (tellCloseAsk(w)) continue; // 질문을 닫았다: 턴이 끝나면 다음 번에 넣는다
     const paths = {}; let shown = false;
     const left = w.tellLeft ? w.tellQueue.find((x) => x.text === w.tellLeft.text) : null; // 넣다 만 지시가 입력줄에 있다: 그것부터 끝낸다(다른 지시가 앞질러 그 글을 맡아 두지 않게)
     if (!left) w.tellLeft = null;
@@ -716,7 +724,7 @@ function sweepDone() {
 }
 // ---- 하위 세션 질문(R21): 마루 화면의 입력창 위 띠에서 하위 세션이 남긴 선택지에 답한다. 누르면 확인 없이 그 세션에만 보낸다(사용자 결정 2026-12-14) ----
 // 선택지는 보고 파일의 화면 블록을 main 이 다시 해석해 정한다. 렌더러는 (보고 이름, 번호)만 보낸다
-const KID_ASK_TTL_MS = 24 * 3600 * 1000; const KID_ASKED_MAX = 50;
+const KID_ASK_TTL_MS = L.KID_ASK_TTL_MS; const KID_ASKED_MAX = 50;
 const kidAskedFile = () => path.join(app.getPath('userData'), 'child-asked.json'); // 답한 보고 이름(같은 질문에 두 번 보내지 않는다)
 let kidAsked = null;
 function kidAskedList() {
@@ -728,6 +736,30 @@ function kidAskedAdd(name) {
   kidAsked = [...kidAskedList().filter((x) => x !== name), name].slice(-KID_ASKED_MAX);
   if (PERSIST) { const f = kidAskedFile(); const tmp = f + '.' + crypto.randomBytes(4).toString('hex'); try { fs.writeFileSync(tmp, JSON.stringify(kidAsked), { mode: 0o600, flag: 'wx' }); fs.renameSync(tmp, f); } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } } }
 }
+// 닫힌 질문의 기록 줄(R21c): 앱 사용자 데이터에 둔다(0600, 60개, 7일). 마루의 그 대화에만 보인다
+const kidLogFile = () => path.join(app.getPath('userData'), 'child-asklog.json');
+let kidLog = null; const kidOpen = new Map(); // 마루 id -> 보이던 보고 선택지(사라지면 까닭을 가른다)
+function kidLogList() {
+  if (!kidLog) { try { kidLog = L.kidLogClean(JSON.parse(fs.readFileSync(kidLogFile(), 'utf8')), Date.now()); } catch { kidLog = []; } }
+  return kidLog;
+}
+function kidLogPut(par, it, how, a) {
+  const sid = it.sid || (par ? ST.talkSid(par, true) : null); if (!par || !sid) return;
+  kidLog = L.kidLogAdd(kidLogList(), { id: it.id, p: par.id, sid, how, title: it.title, q: it.q, a, at: it.at }, Date.now());
+  kidLogSave();
+}
+function kidLogSave() {
+  if (PERSIST) { const f = kidLogFile(); const tmp = f + '.' + crypto.randomBytes(4).toString('hex'); try { fs.writeFileSync(tmp, JSON.stringify(kidLog), { mode: 0o600, flag: 'wx' }); fs.renameSync(tmp, f); } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } } }
+}
+// 질문 도구 카드를 닫았다(open-past.js askAnswerFor 가 부른다). 터미널에서 답하기는 남기지 않는다
+function kidLogForm(w, ask, how, answers) {
+  if (!w.parentId) return;
+  const t = how === 'moved' ? L.kidAskTold(w.toldText, ask.questions.flatMap((x) => (Array.isArray(x.options) ? x.options : []).map((o) => o && o.label))) : ''; if (t) { how = 'answered'; answers = [{ value: t }]; } // 답을 지시로 보냈다
+  kidLogPut(wsOf(w.parentId), { id: 'form:' + ask.id, title: w.title, q: ask.questions.map((x) => x.question).join(' / '), at: Math.round((ask.at || 0) * 1000) }, how, answers.map((x) => x.value).join(' / '));
+}
+// 답 파일을 훅이 받지 못했다(ask.js askAckPoll 의 lost): 닫힌 것이 아니니 줄을 거둔다
+function kidLogDrop(id) { if (kidLogList().some((x) => x.id === id)) { kidLog = kidLog.filter((x) => x.id !== id); kidLogSave(); } }
+const kidLogOf = (parentId) => { const par = wsOf(parentId); return par ? L.kidLogView(kidLogList(), parentId, ST.talkSid(par, true), Date.now()) : []; };
 // @MX:ANCHOR [child-asks] 마루 작업 공간의 하위 세션들이 남긴, 아직 답하지 않은 질문
 // @MX:SPEC docs/specs/child-sessions.md
 async function kidAsks(parentId) {
@@ -749,6 +781,11 @@ async function kidAsks(parentId) {
     const q = L.kidAskOf(r.surf); if (!q) continue;
     out.push({ id: r.name, ws: w.id, title: w.title, q: q.q, opts: q.opts, at: r.at });
   }
+  const old = kidOpen.get(parentId) || []; const sid = ST.talkSid(wsOf(parentId), true);
+  const seen = out.filter((x) => !x.kind).map((x) => ({ ...x, sid: (old.find((y) => y.id === x.id) || {}).sid || sid })); // sid: 그 질문이 처음 보인 마루 대화(/clear 뒤의 새 대화에 옛 질문의 줄을 두지 않는다)
+  const g = L.kidAskGone(old, seen.map((x) => x.id), kidAskedList(), (id) => { const w = kids.find((x) => x.id === id); const r = latest.get(id); return w ? { toldAt: w.toldAt, saidAt: w.saidAt, inAt: Math.max(w.readSendAt || 0, w.ptyInAt || 0), last: r ? r.name : '', lastAt: r ? r.at : 0 } : null; });
+  for (const p of g.moved) { const t = L.kidAskTold((wsOf(p.ws) || {}).toldText, p.opts); kidLogPut(wsOf(parentId), p, t ? 'answered' : 'moved', t); }
+  kidOpen.set(parentId, [...seen, ...g.keep]);
   return out;
 }
 // 답을 보낸 뒤 마루가 다음 입력 때 알 수 있게 그 하위 세션 이름으로 「답함」 표지를 보고 폴더에 남긴다(보고로 세지 않는다)
@@ -774,10 +811,11 @@ async function kidAnswer(parentId, id, idx) {
   if (r === 'queued') { const q = w.tellQueue[w.tellQueue.length - 1]; if (q) q.ans = { parentId, q: it.q, a: opt }; } else kidAnsweredNote(parentId, w, it.q, opt); // 대기한 답은 실제로 보낼 때 표지를 남긴다
   childLog('told', 'ask-' + r, id); const qa = r === 'queued' ? w.tellQueue[w.tellQueue.length - 1] : null; const par = wsOf(parentId);
   if (par && !(qa && qa.why === 'checking')) { if (qa) qa.noted = true; setChildNote(par, { kind: r === 'queued' ? 'tell-queued' : 'told', title: w.title, why: qa ? qa.why : null }); } // checking: 결과는 pumpTells 가 알린다
+  kidLogPut(par, it, 'answered', opt);
   WS.wsChanged(true);
-  return { ok: true, text: opt };
+  return { ok: true, log: kidLogOf(parentId) };
 }
-ipcMain.handle('kidask:list', async (e, parentId) => (SYS.wsFrom(e, parentId) ? { ok: true, list: await kidAsks(parentId) } : { ok: false }));
+ipcMain.handle('kidask:list', async (e, parentId) => (SYS.wsFrom(e, parentId) ? { ok: true, list: await kidAsks(parentId), log: kidLogOf(parentId) } : { ok: false }));
 ipcMain.handle('kidask:answer', (e, parentId, id, idx) => (SYS.wsFrom(e, parentId) ? kidAnswer(parentId, id, idx) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('ws:done', (e, id) => (SYS.wsFrom(e, id) ? markDone(id) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('ws:undone', (e, id, activate) => (SYS.wsFrom(e, id) ? unmarkDone(id, activate === true) : { ok: false, reason: 'invalid' }));
@@ -973,5 +1011,5 @@ function startChildChannel() {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  dirIds, monoMs, consentView, tellDeliver, pumpTells
+  dirIds, monoMs, kidLogOf, consentView, tellDeliver, pumpTells
 });

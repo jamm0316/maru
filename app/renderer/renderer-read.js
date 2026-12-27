@@ -923,9 +923,10 @@
     if (readItems.length) startSent.delete(readCurId); // 보낸 글이 기록에 올라왔다: 표지는 할 일을 다 했다
     let mi = 0; // 전달 표지(relay)는 사용자 줄과 다른 훅이 따로 써서 1초 이를 수 있으므로 1초 여유를 둔다. 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
     const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || (readMarks[mi].kind === 'relay' ? readMarks[mi].at + 1 < lim : readMarks[mi].at < lim) || (readMarks[mi].kind === 'ask' && readMarks[mi].at === lim))) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
+    const kq = kidAskNodes(); let ki = 0; const putKids = (lim) => { while (ki < kq.length && (lim === null || kq[ki].at < lim)) frag.push(kq[ki++].n); }; // 하위 세션 질문(child R21): 물은 시각의 자리. 뒤에 온 글이 아래에 쌓여 위로 올라간다
     let liveAt = null; // 살아 있는 화면: 그 턴의 질문 바로 아래에 서피스 상자를 둔다(체크리스트가 먼저, 답 글은 그 아래. 2026-12-16 사용자 결정)
     readItems.forEach((it, idx) => {
-      try { putMarks(it && Number.isFinite(it.at) ? it.at : null); const n = readItemEl(it, idx); if (n) frag.push(n); } catch (x) { /* 이 항목만 건너뛴다 */ }
+      try { putMarks(it && Number.isFinite(it.at) ? it.at : null); if (it && Number.isFinite(it.at)) putKids(it.at); const n = readItemEl(it, idx); if (n) frag.push(n); } catch (x) { /* 이 항목만 건너뛴다 */ }
       try {
         if (it && it.role === 'user' && Number.isFinite(it.at)) { liveAt = it.at; const ln = readLiveTurnEl(liveAt); if (ln) frag.push(ln); }
       } catch (x) { /* 서피스 상자만 건너뛴다 */ }
@@ -933,7 +934,7 @@
     });
     try { trickSlot(frag, null); } catch (x) { /* 재주 카드만 건너뛴다 */ } // 오늘의 재주 카드(tricks.md R10): 붙인 답 아래에 같은 노드를 다시 둔다
     for (const k of Array.from(readLiveRoots.keys())) if (!readLiveSurf.some((q) => q.at === k)) readLiveRoots.delete(k);
-    putMarks(null);
+    putMarks(null); putKids(null);
     if (readQueueOn && readCurId === activeId) { try { frag.push(readQueueEl()); } catch (x) { /* 대기열 표시만 건너뛴다 */ } } // 대기열에 글이 있으면 맨 끝에 그 글과 「지금 바로 보내기」(R42)
     readRevealSnapNow = readRevealSnap(); // 목록을 고치고 상자를 숨기기 전에 캔버스 자리·물결 시점을 잰다(답변 짜임이 이어받는다, R21)
     const keepSet = new Set(frag); // 통째로 바꾸지 않고 맞춘다: 쓰지 않는 노드만 떼고, 이미 제자리에 있는 노드는 건드리지 않는다(떼었다 붙이면 iframe 이 다시 실린다)

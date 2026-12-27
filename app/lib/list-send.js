@@ -1402,6 +1402,49 @@ function wakePath(c) {
   } catch { return 'wait'; }
 }
 
+// 이어 지시가 하위 세션의 기다리는 질문을 닫는가(R21b, 순수). ask = 지금 떠 있는 질문({ at 초 }), queue = 대기 중인 지시.
+// 질문이 뜬 뒤에 온, 사용자의 말에서 나온 지시(byUser)가 있을 때만. after(지금 일을 마친 뒤)·fork(갈래)·결과 메모·질문보다 먼저 온 지시는 질문을 닫지 않는다
+function tellClosesAsk(ask, queue) {
+  if (!ask || !Number.isFinite(ask.at) || !Array.isArray(queue)) return false;
+  return queue.some((x) => !!x && x.byUser === true && x.memo !== true && (x.mode == null || x.mode === 'inject') && Number.isFinite(x.at) && x.at >= ask.at * 1000);
+}
+// 닫힌 하위 세션 질문의 기록 줄(child R21c). how: answered(답함), moved(새 지시로 닫힘), skipped(답하지 않고 닫음). sid 는 그때 마루 대화의 id: 다른 대화에는 보이지 않는다
+const KID_LOG_MAX = 60; const KID_LOG_TTL_MS = 7 * 24 * 3600 * 1000; const KID_LOG_HOW = ['answered', 'moved', 'skipped'];
+const kidLogText = (v, n) => { const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''; const c = [...s]; return c.length > n ? c.slice(0, n - 1).join('') + '…' : s; };
+function kidLogClean(list, nowMs) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !x.id || x.id.length > 200 || typeof x.p !== 'string' || typeof x.sid !== 'string' || !KID_LOG_HOW.includes(x.how)) continue;
+    if (!Number.isFinite(x.at) || !Number.isFinite(x.end) || nowMs - x.end > KID_LOG_TTL_MS) continue;
+    out.push({ id: x.id, p: x.p, sid: x.sid, how: x.how, title: kidLogText(x.title, 80), q: kidLogText(x.q, 160), a: x.how === 'answered' ? kidLogText(x.a, 160) : '', at: x.at, end: x.end });
+  }
+  return out.slice(-KID_LOG_MAX);
+}
+function kidLogAdd(list, rec, nowMs) { return kidLogClean([...(Array.isArray(list) ? list : []).filter((x) => x && x.id !== rec.id), { ...rec, end: nowMs }], nowMs); } // 같은 질문은 한 줄만
+function kidLogView(list, parentId, sid, nowMs) { return sid ? kidLogClean(list, nowMs).filter((x) => x.p === parentId && x.sid === sid).map(({ id, how, title, q, a, at }) => ({ id, how, title, q, a, at })) : []; }
+const KID_ASK_TTL_MS = 24 * 3600 * 1000;
+// 마루가 보낸 지시가 그 질문의 선택지를 그대로 옮긴 것인가(마루의 choice 로 답한 길, R21): 지시 전체나 한 줄이 선택지와 같으면 그 선택지, 아니면 ''
+function kidAskTold(text, opts) {
+  const norm = (v) => String(v).replace(/\s+/g, ' ').replace(/^["'“”‘’「『\s]+|["'“”‘’」』.\s]+$/g, ''); if (typeof text !== 'string') return '';
+  const lines = [norm(text), ...text.split('\n').map(norm)]; const hit = (Array.isArray(opts) ? opts : []).filter((o) => typeof o === 'string' && norm(o) && lines.includes(norm(o)));
+  return hit.length === 1 ? hit[0] : '';
+}
+// 보이던 보고 선택지가 사라진 까닭을 가른다: 이어 지시가 갔으면 moved, 답했거나 그 세션에서 직접 입력했거나 새 보고가 왔으면 버리고, 잠깐 숨은 것이면 keep 으로 다시 본다
+// prev: [{ id, ws, at, ... }], open: 지금 보이는 id 들, asked: 답한 id 들, of(ws) -> { toldAt, saidAt(그 세션에서 사용자가 직접 말한 시각), inAt, last, lastAt(최신 보고) } | null(완료·닫힘)
+function kidAskGone(prev, open, asked, of) {
+  const moved = []; const keep = [];
+  for (const p of Array.isArray(prev) ? prev : []) {
+    if (open.includes(p.id) || asked.includes(p.id)) continue;
+    const w = of(p.ws); if (!w) continue;
+    const told = w.toldAt || 0;
+    if (told > p.at) { if (told - p.at <= KID_ASK_TTL_MS && !((w.saidAt || 0) > p.at && w.saidAt <= told) && (w.last === p.id || (w.lastAt || 0) > told)) moved.push(p); } // 지시보다 먼저 직접 답했거나 새 보고가 왔으면 지시가 닫은 것이 아니다
+    else if (!((w.inAt || 0) > p.at) && w.last === p.id) keep.push(p);
+  }
+  return { moved, keep };
+}
+// 총괄의 지금 턴에 사용자의 말이 있는가(순수). saidAt = 사용자가 글을 보냈거나 질문 카드에 답한 시각(권한 허용·평점·원격 토글은 세지 않는다). 앱이 자동으로 깨운 뒤(lastWakeAt) 말이 없으면 아니다: 사용자가 못 본 질문을 마루가 혼자 닫지 않게 한다
+function tellFromUser(w) { return !!w && !((w.lastWakeAt || 0) > 0 && (w.lastWakeAt || 0) >= (w.saidAt || 0)); }
+
 // ---- 읽기 화면 입력창: 세션의 첫 메시지만 다루는 길(readCanSend 는 이 경우 'first' 로 거부한다. 거기에는 손대지 않는다) ----
 // 사전 판정(순수). 이 pty 를 띄운 뒤 훅 기록이 하나도 없고(rawState 없음·ux none), 앱이 claude 실행 줄을 쓴 뒤 pty 에 입력이 없고, 출력이 1초 이상 조용하고, claude 가 뜬 지 2초가 지났을 때만 ok.
 // c = readCanSend 의 c + { inN(pty 입력 횟수, markIn 마다 오른다), launchInN(앱이 claude 실행 줄을 쓴 직후의 inN; 없으면 0), claudeUp, claudeUpAt(claudeUp 이 참이 된 시각), now }  -> { ok:true } | { ok:false, reason }
@@ -1737,7 +1780,7 @@ const api = {
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,
   askOffReason, askHistPush, askWhyAt, ASK_MIN_LEFT_SEC, askTimeLeftOk, ASK_ACK_MS, askAckState, askPubHex, askPickStep, askSelState, askSignText,
   askRemainingSec, askView, askBuildAnswer, askAnswerJson, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, talkCompactAt, tellAfterCompact, READ_TALK_SLACK_MS,
-  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPathMode, tellPathDraft, TELL_TYPING_MS, tellPath, wakePath,
+  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPathMode, tellPathDraft, kidLogClean, kidLogAdd, kidLogView, kidAskGone, kidAskTold, KID_ASK_TTL_MS, tellClosesAsk, tellFromUser, TELL_TYPING_MS, tellPath, wakePath,
   PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, promptBoxCheck, promptGhost, promptBoxImages, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, firstSendVerdict,
   READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky,
   queueKeyShown, nowSendVerdict, queuedNowVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,

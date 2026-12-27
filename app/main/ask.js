@@ -160,7 +160,7 @@ function askAckPoll(w, nowMs) { // 답 파일을 쓴 뒤: 요청 파일이 3초 
   const r = w.askedRec; if (!r || r.state !== 'wait' || !r.sid) return;
   let gone = !askReqFileExists(r.sid);
   if (!gone) { const live = askReadReq(w, r.sid, nowMs / 1000); gone = !!live && live.id !== r.id; } // 다른 요청으로 바뀌었으면 그 요청은 끝난 것이다
-  r.state = L.askAckState(gone, nowMs - r.at);
+  r.state = L.askAckState(gone, nowMs - r.at); if (r.state === 'lost') require('./children').kidLogDrop('form:' + r.id);
 }
 // @MX:ANCHOR [ask-poll] 작업 공간마다 askon 유지와 요청 읽기를 되풀이한다
 // @MX:SPEC docs/specs/ask-hook.md

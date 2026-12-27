@@ -734,6 +734,8 @@ function kidAskOf(surf) {
   if (c.options.length < SURF_CHOICE_MIN || !c.options.every(ok)) return null;
   return { q: KID_ASK_REDACT_RE.test(c.q) ? '' : String(c.q || ''), opts: c.options.slice() };
 }
+// 하위 세션 질문이 대화의 어느 자리에 놓이는가(child R21, 순수): 물은 시각(ms)을 대화 항목의 시각(초)으로. 시각을 모르면 맨 끝
+function kidAskAt(ms) { return Number.isFinite(ms) && ms > 0 ? ms / 1000 : Infinity; }
 // 하위 세션 보고 창(child-sessions R24): 보고 글 속 maru-surface 블록 원문을 사람이 읽을 줄로 바꾼다(순수). 화면 블록을 그리지 않는 곳이라
 // 「키: 칸 | 칸」 원문 대신 제목·수치·확인·위험·선택지를 평문 줄로 보인다. 모르는 키는 키를 떼고 칸을 「 · 」로 잇는다. 닫히지 않은 블록도 같은 규칙으로 바꾼다. 다른 코드 블록 안의 예시는 그대로 둔다
 const REPORT_CHECK_MARK = { ok: '✓', no: '✗', skip: '–' };
@@ -1943,7 +1945,7 @@ const api = {
   SURF_NUM_ABS_MAX, SURF_NUMTEXT_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_STRIP_SUB_MAX, SURF_STRIP_VALUE_MAX,
   SURF_STRIP_LIST_SUB, SURF_STRIP_LIST_VALUE, SURF_TRENDS, surfStatCols, surfCardCols, SURF_ICONS, surfNum, surfIcon, surfTrend, surfFmt, surfAxis,
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
-  surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, kidAskOf, reportPlainText, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
+  surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, kidAskOf, kidAskAt, reportPlainText, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
   TALK_ASK_A_MAX, talkDropMarks, mdDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,

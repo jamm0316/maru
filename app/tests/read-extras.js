@@ -1238,8 +1238,9 @@ t('만든 파일: 미리보기 통로는 id 와 토큰만 받고, 읽기 전에 
   for (const k of ['files.title', 'files.gone', 'files.out', 'prev.open', 'prev.reveal', 'prev.close', 'prev.list', 'prev.gone', 'prev.cut', 'prev.fail', 'prev.card.secret', 'prev.reloaded']) assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k);
   assert.ok(/\.files\.jsonl/.test(fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'talk-log.sh'), 'utf8')), '훅이 기록을 쓴다');
 });
-t('미리보기 칸 폭·확대(file-preview R1·R2): 폭은 360px~무대-32px, 저장값은 정수만, 배율은 50%~300% 단계로', () => {
-  assert.strictEqual(L.prevWClamp(200, 1400), 360); assert.strictEqual(L.prevWClamp(700.4, 1400), 700); assert.strictEqual(L.prevWClamp(5000, 1400), 1368);
+t('미리보기 칸 폭·확대(file-preview R1·R2): 폭은 대화 칼럼과 나눠 쓰고(둘 다 360px 이상, 좁으면 반씩), 저장값은 정수만, 배율은 50%~300% 단계로', () => {
+  assert.strictEqual(L.prevWClamp(200, 1400), 360); assert.strictEqual(L.prevWClamp(700.4, 1400), 700); assert.strictEqual(L.prevWClamp(5000, 1400), 996, '대화 칼럼 360px 을 남긴다');
+  assert.strictEqual(L.prevWClamp(480, 700), 328, '좁으면 반씩'); assert.strictEqual(L.prevWClamp(100, 700), 328); assert.strictEqual(L.prevWClamp(480, 590), 480, '나눌 수 없으면 덮는다');
   assert.strictEqual(L.prevWClamp(500, 300), 360, '무대가 좁아도 최소 폭'); assert.strictEqual(L.prevWClamp(NaN, 1400), null); assert.strictEqual(L.prevWClamp(800, undefined), 800);
   assert.strictEqual(L.prevWLoad('640'), 640); assert.strictEqual(L.prevWLoad('12'), null); assert.strictEqual(L.prevWLoad('6.5'), null); assert.strictEqual(L.prevWLoad(null), null); assert.strictEqual(L.prevWLoad('9999'), null);
   assert.strictEqual(L.prevZoomStep(1, 1), 1.1); assert.strictEqual(L.prevZoomStep(1, -1), 0.9); assert.strictEqual(L.prevZoomStep(3, 1), 3); assert.strictEqual(L.prevZoomStep(0.5, -1), 0.5);
@@ -1444,7 +1445,7 @@ t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검�
   assert.ok(!/hasAsk/.test(ren) && !/ws\.ask/.test(ren + main), '활성이 아닌 작업 공간에는 질문이 뜨지 않으므로 목록의 질문 알약은 없다');
   assert.ok(/white-space:pre-wrap/.test(css.slice(css.indexOf('.read-ask-qt{'), css.indexOf('.read-ask-qt{') + 160)) && /readAskLeftShow\(\) \? T\('read\.ask\.left'\)/.test(ren), '질문 글 줄바꿈은 pre-wrap, 카드가 사라진 안내는 상태 줄');
   const askCss = css.slice(css.indexOf('.read-ask{'), css.indexOf('.read-ask-av{') + 80);
-  assert.ok(askCss.length > 500 && !/var\(--or/.test(askCss) && !/var\(--accent/.test(askCss) && /\.read-ask-opt\.on,\.read-ask-oth\.on\{border-color:var\(--soft\)/.test(askCss) && !/--warn/.test(askCss) && !/font-size:(11|13|16|18|20)px/.test(askCss) && (askCss.match(/font-size:15px/g) || []).length === 1 && /\.read-ask-qt\{font-size:15px;font-weight:700;/.test(askCss) && /\.read-ask-q:not\(:only-child\) \.read-ask-qt::before\{content:counter\(askq\) '\. ';color:var\(--mute\)/.test(askCss) && /\.read-ask-send\{border-color:var\(--ink\)/.test(askCss), '주황은 고른 선택지 세 곳에만, --warn 없음, 글자는 12·14px(질문 글만 읽기 화면 소제목과 같은 15px 굵게, 질문이 둘 이상이면 번호), 단추는 --ink 테두리');
+  assert.ok(askCss.length > 500 && !/var\(--or/.test(askCss) && !/var\(--accent/.test(askCss) && /\.read-ask-opt\.on,\.read-ask-oth\.on\{border-color:var\(--soft\)/.test(askCss) && !/--warn/.test(askCss) && !/font-size:(11|13|16|18|20)px/.test(askCss) && (askCss.match(/font-size:15px/g) || []).length === 1 && /\.read-ask-qt\{font-size:15px;font-weight:600;/.test(askCss) && /\.read-ask-q:not\(:only-child\) \.read-ask-qt::before\{content:counter\(askq\) '\. ';color:var\(--mute\)/.test(askCss) && /\.read-ask-send\{border-color:var\(--ink\)/.test(askCss), '주황은 고른 선택지 세 곳에만, --warn 없음, 글자는 12·14px(질문 글만 읽기 화면 소제목과 같은 15px 굵게, 질문이 둘 이상이면 번호), 단추는 --ink 테두리');
   { // 선택 규칙(순수): 다시 누르면 풀림, 직접 입력은 글이 없어도 골라짐, 글이 있어야 보낼 수 있음
     const s0 = { labels: [], other: '', otherOn: false };
     const a1 = L.askPickStep(s0, false, 'opt', 1); assert.deepStrictEqual(a1, { labels: [1], other: '', otherOn: false });

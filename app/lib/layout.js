@@ -19,6 +19,7 @@ const LAYOUT_COLS_DEF = 2; // 자동일 때 위젯 영역의 최대 열 수(칼�
 const LAYOUT_COLS_DEF_ONE = 4; // 자동일 때 영역이 하나(칼럼이 왼쪽·오른쪽)면 최대 4열. 어느 쪽이든 위젯 열은 모두 4열까지
 const LAYOUT_COL_MAX = 910; // 무대 크기를 모를 때의 칼럼 폭. 대화 칼럼 최대 폭: .read-col 860 + .read-body 안쪽 여백 24×2 + 테두리 2
 const LAYOUT_COL_MIN = 560;
+const LAYOUT_PREV_COL_MIN = 280; // 미리보기 칸과 나눠 쓸 때 대화 칼럼의 최소 폭(이보다 좁으면 칸이 덮는다)
 const LAYOUT_CAL_MIN_W = 224; // 달력이 1열 폭으로 그려질 때 필요한 최소 폭(px)
 const LAYOUT_POS = ['L', 'C', 'R']; // 대화 칼럼 위치: 왼쪽·가운데·오른쪽
 const LAYOUT_IDS = ['status', 'inbox', 'todo', 'files', 'proj', 'sched', 'cal', 'squad', 'skills', 'usage'];
@@ -99,6 +100,20 @@ function layoutGutters(stageW, stageH, colW, pos) {
   const L = { x: LAYOUT_PAD, y: LAYOUT_PAD, w: p === 'L' ? 0 : w2, h };
   const R = { x: rightX, y: LAYOUT_PAD, w: p === 'R' ? 0 : p === 'L' ? Math.max(0, sw - rightX - LAYOUT_PAD) : w2, h };
   return { stageW: sw, stageH: sh, colW: cw, colX, pos: p, merged: p === 'L' ? 'R' : p === 'R' ? 'L' : null, L, R };
+}
+
+// 미리보기 칸(폭 prevW)이 열려 있을 때 대화 칼럼의 자리(app-shell R18 (7)). 칸은 무대 끝 16px 에 붙고 칼럼과 12px 을 띄운다(pos R 이면 왼쪽, 아니면 오른쪽).
+// 칸이 닿지 않으면 칼럼은 그대로다. 닿으면 칸 쪽 가장자리만 줄인다. pos C 에서 왼쪽 영역이 비었거나(leftUsed=false) 그대로 두면 560px 보다 좁아질 때는 왼쪽 여백까지 쓴다(cover: 왼쪽 위젯을 숨긴다).
+// 줄인 폭이 280px 도 안 되면 나누지 않는다(칸이 칼럼을 덮는다). 돌려주는 값: { x, w, cut, cover }
+function layoutPrevCol(gut, prevW, leftUsed) {
+  const x0 = gut.colX; const w0 = gut.colW; const same = { x: x0, w: w0, cut: false, cover: false };
+  if (!isNum(prevW) || prevW <= 0) return same;
+  const edge = LAYOUT_PAD + Math.ceil(prevW) + LAYOUT_GAP; const r0 = x0 + w0;
+  if (gut.pos === 'R') { const x = Math.max(x0, edge); return x === x0 || r0 - x < LAYOUT_PREV_COL_MIN ? same : { x, w: r0 - x, cut: true, cover: false }; }
+  const right = Math.min(r0, gut.stageW - edge); if (right === r0) return same;
+  let x = x0; let cover = false;
+  if (gut.pos === 'C' && (!leftUsed || right - x0 < LAYOUT_COL_MIN)) { x = Math.min(x0, Math.max(LAYOUT_PAD, right - w0)); cover = leftUsed === true && x < x0; }
+  return right - x < LAYOUT_PREV_COL_MIN ? same : { x, w: right - x, cut: true, cover };
 }
 
 // @MX:ANCHOR [layout-grid] 영역의 열 수·열 폭·행 수
@@ -517,7 +532,7 @@ const api = {
   RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
   START_KEY, startVisible, startOff, startExamples, ROLE_KEY, ROLE_IDS, roleLoad, roleSerialize, roleExamples, startMode, startFillVerdict,
   LAYOUT_KEY, LAYOUT_KEY_V3, LAYOUT_KEY_V2, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL_W1, LAYOUT_COLS_MAX, LAYOUT_ROWS_MAX, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_POS, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
-  layoutColAuto, layoutColW, layoutColNFor, layoutAreaW, LAYOUT_COLS_DEF, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, LAYOUT_COLW_KEY_V2, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutUnfold, layoutPlaceNew,
+  layoutColAuto, layoutColW, layoutColNFor, layoutAreaW, LAYOUT_COLS_DEF, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, LAYOUT_COLW_KEY_V2, layoutGutters, layoutPrevCol, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutUnfold, layoutPlaceNew,
   layoutNudge, cnoteTop, layoutDefaults, layoutLoad, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
 };
 if (isNode) module.exports = api;
