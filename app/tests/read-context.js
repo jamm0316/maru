@@ -90,6 +90,7 @@ t('readCanSendFirst: 통과 하나, 조건을 하나씩 뒤집으면 거부', ()
   no({ launchInN: undefined }, 'first'); no({ launchInN: 0, inN: 0 }, 'first'); no({ launchInN: NaN }, 'first');
   assert.deepStrictEqual(r({ inAt: 5001 }), { ok: true }); assert.deepStrictEqual(r({ inAt: NaN, launchInAt: 0 }), { ok: true }); // 입력 판정은 횟수로 한다: 시각은 보지 않는다
   assert.deepStrictEqual(r({ inAt: 5000, launchInAt: 5000, inN: 4 }), { ok: false, reason: 'touched' }); // 같은 밀리초에 입력이 또 있어도 횟수가 다르면 거부
+  const old = { claudeUpAt: NOW - 5000 }; assert.deepStrictEqual(r({ ...old, quietMs: 400 }), { ok: true }, '뜬 지 5초가 지나면 다음 말과 같은 0.4초(mobile R30)'); no({ ...old, quietMs: 399 }, 'settling'); no({ claudeUpAt: NOW - 4999, quietMs: 999 }, 'settling');
   no({ quietMs: 999 }, 'settling'); no({ quietMs: NaN }, 'settling'); no({ quietMs: undefined }, 'settling');
   no({ claudeUpAt: NOW - 1999 }, 'settling'); no({ claudeUpAt: 0 }, 'settling'); no({ claudeUpAt: undefined }, 'settling'); no({ now: undefined }, 'settling');
   assert.deepStrictEqual(r({ claudeUpAt: NOW - 2000 }), { ok: true });

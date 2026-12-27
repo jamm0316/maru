@@ -746,6 +746,12 @@ ipcMain.handle('read:send', async (e, arg) => {
   try { r = await readSendAny(e, arg); return r; } finally {
     if (w && !(r && r.ok === true)) { ASK.phoneMark(w, was); w.staleRecAt = 0; } // 못 보냈으면 옛 기록의 판정도 되돌린다
     if (w && !(r && (r.ok === true || r.reason === 'rate' || r.reason === 'settling'))) screenFailLog((r && r.reason) || 'error', e && e.mobile ? 'phone' : 'mac', null, w.space); // 못 보낸 까닭을 남긴다(글은 적지 않는다)
+    if (w) { // 가라앉기를 기다리느라 5초 넘게 거절만 했으면 그것도 한 번 남긴다(첫 글이 왜 늦었는지 나중에 볼 수 있게)
+      const slow = !!r && r.reason === 'settling'; const now = Date.now();
+      if (!slow || now - (w.settleSeenAt || 0) > 3000) { w.settleAt = slow ? now : 0; w.settleLogged = false; }
+      w.settleSeenAt = slow ? now : 0;
+      if (slow && !w.settleLogged && now - w.settleAt > 5000) { w.settleLogged = true; screenFailLog('settling', `quiet=${now - (w.lastOutputAt || 0)},up=${w.claudeUpAt ? now - w.claudeUpAt : '?'}`, null, w.space); }
+    }
     if (w && r && r.ok === true && !(e && e.mobile)) w.phoneNew = false; // 첫 말을 맥에서 보냈다: 나중에 폰이 보낸 말로 이름을 짓지 않는다(mobile R26)
   }
 });

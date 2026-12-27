@@ -278,6 +278,12 @@ t('폰 누름과 보내기: 거절은 알리고 다시 보내며, 누르면 색�
   assert.ok(/function toast\([^\n]*document\.body\.appendChild/.test(m), '알림은 다시 그려도 남는 자리에 둔다');
   assert.ok(m.includes("const SEND_AGAIN = ['settling', 'rate'];"), '아무것도 쓰지 않은 거절만 다시 보낸다');
   const send = m.slice(m.indexOf('async function sendText('), m.indexOf('async function stopWork(')); assert.ok(send.indexOf("call('ws:activate', id)") > 0 && send.indexOf("call('ws:activate', id)") < send.indexOf("call('read:send'"), '보내기 전에 늘 작업 공간을 맞춘다');
+  // 기다리는 까닭(R30): 금방 가면 조용하고, 첫 말은 막 연 대화가 아니어도 오래 기다린다
+  const cut = (a, b) => m.slice(m.indexOf(a), m.indexOf(b, m.indexOf(a))); const S = { talkFor: 'w', talk: [] };
+  const n = new Function('st', 'T', cut('const NOTE_MS', 'function noteSync(') + cut('const isFirst', '\n') + '\nreturn { pendNote, isFirst };')(S, (k) => k);
+  assert.deepStrictEqual([500, 2000, 11000].map((d) => n.pendNote({ at: 0, first: true, okAt: 0 }, d)), ['', 'pdFirst', 'pdLong']); assert.deepStrictEqual([n.pendNote({ at: 0, okAt: 0 }, 2000), n.pendNote({ at: 0, okAt: 1 }, 2000)], ['pdSend', '']);
+  assert.ok(n.isFirst('w') && !n.isFirst('x')); S.talk.push({ role: 'user', at: 1 }); assert.ok(!n.isFirst('w'));
+  assert.ok(/const limit = first \? YOUNG_MS : SEND_AGAIN_MS/.test(send), '첫 말은 6초 만에 포기하지 않는다');
   assert.ok(/touch-action:manipulation/.test(css) && /\.send\.press\{background:var\(--gold\)/.test(css) && /\.toast\{position:fixed/.test(css));
   // 보내는 중인 글은 저장해 두고, 기록에 오른 말만 임시 말풍선을 거둔다
   const st = { drafts: new Map([['a', '이어 쓴 글']]), pends: [{ id: 'w', dk: 'a', text: '보내는 글', since: 5, okAt: 0 }], talkFor: 'w', talk: [], cur: 'w' }; const store = {};
@@ -438,4 +444,14 @@ t('모바일 파일 보기(R7·R9·R28): 마루 기록·기억·비밀값과 닫
   assert.ok(L.filePhoneOk({ ...b, blocked: [], real: '/U/e/work/co/plan.md' })); assert.ok(!L.filePhoneOk());
   const s = srcText('main/files.js'); assert.ok(s.indexOf('if (e.mobile && !phoneOk(e, w, v.path))') > 0 && s.indexOf('if (e.mobile && !phoneOk(e, w, v.path))') < s.indexOf('readHead(v.path, L.FILE_IMG_MAX)'), '읽기 전에 본다');
   assert.ok(srcText('main/mobile.js').includes('company: dev.company === true }'));
+});
+t('모바일 글 상자(R31): 초안·프롬프트는 줄을 바꿔 위아래로만 읽고, 선으로 그린 그림만 그대로 둔다', () => {
+  const css = srcText('renderer/mobile/m.css'); const m = srcText('renderer/mobile/m.js');
+  const pre = css.match(/^\.m pre\{([^}]*)\}/m)[1]; assert.ok(/white-space:pre-wrap;overflow-wrap:anywhere/.test(pre) && !/overflow-x/.test(pre));
+  assert.ok(/^\.m pre\.art\{white-space:pre;overflow-wrap:normal;overflow-x:auto\}/m.test(css));
+  const isArt = new Function(m.match(/^const isArt = .*$/m)[0] + ' return isArt;')();
+  assert.strictEqual(isArt('안녕하세요.\n\n────────\n긴 초안입니다'), false, '구분선은 그림이 아니다');
+  assert.strictEqual(isArt('grep a | sort\ncat b | wc -l'), false);
+  assert.strictEqual(isArt('app\n├── lib\n└── main'), true);
+  assert.ok(m.includes("el('pre', isArt(s) ? 'art' : '')"));
 });

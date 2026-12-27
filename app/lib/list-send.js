@@ -1446,9 +1446,10 @@ function kidAskGone(prev, open, asked, of) {
 function tellFromUser(w) { return !!w && !((w.lastWakeAt || 0) > 0 && (w.lastWakeAt || 0) >= (w.saidAt || 0)); }
 
 // ---- 읽기 화면 입력창: 세션의 첫 메시지만 다루는 길(readCanSend 는 이 경우 'first' 로 거부한다. 거기에는 손대지 않는다) ----
-// 사전 판정(순수). 이 pty 를 띄운 뒤 훅 기록이 하나도 없고(rawState 없음·ux none), 앱이 claude 실행 줄을 쓴 뒤 pty 에 입력이 없고, 출력이 1초 이상 조용하고, claude 가 뜬 지 2초가 지났을 때만 ok.
+// 사전 판정(순수). 이 pty 를 띄운 뒤 훅 기록이 하나도 없고(rawState 없음·ux none), 앱이 claude 실행 줄을 쓴 뒤 pty 에 입력이 없고, 출력이 1초(뜬 지 5초가 지났으면 0.4초) 이상 조용하고, claude 가 뜬 지 2초가 지났을 때만 ok.
 // c = readCanSend 의 c + { inN(pty 입력 횟수, markIn 마다 오른다), launchInN(앱이 claude 실행 줄을 쓴 직후의 inN; 없으면 0), claudeUp, claudeUpAt(claudeUp 이 참이 된 시각), now }  -> { ok:true } | { ok:false, reason }
 const READ_FIRST_QUIET_MS = 1000; const READ_FIRST_UP_MS = 2000; const READ_FIRST_LIVE_QUIET_MS = 150;
+const READ_FIRST_LATE_MS = 5000; // 뜬 지 이만큼 지났으면 시작 화면은 다 그렸다: 조용한 시간은 다음 말과 같은 값(READY_QUIET_MS)만 본다. 가끔 깜빡이는 표시가 있으면 1초 조건은 끝내 채워지지 않아 첫 말만 막힌다(mobile R30). 입력줄 상자는 화면에서 따로 확인한다
 // Enter 직전에도 쓰는 공통 조건(1~4번과 백그라운드 작업·붙여넣기 모드). 거부 이유 또는 null
 function readFirstBase(c) {
   const { hasTerm, cc, procName, knownName, claudeUp, hooked, ux, bg, bracketed } = c;
@@ -1472,7 +1473,8 @@ function readCanSendFirst(c) {
     if ((rawState !== null && rawState !== undefined) || ux !== 'none') return { ok: false, reason: 'first' }; // 훅 기록이 이미 있다
     if (!Number.isSafeInteger(launchInN) || launchInN <= 0 || !Number.isSafeInteger(inN)) return { ok: false, reason: 'first' };
     if (inN !== launchInN) return { ok: false, reason: 'touched' }; // claude 실행 줄을 쓴 뒤 pty 에 입력이 있었다(밀리초 시각이 아니라 계속 오르는 횟수로 비교)
-    if (!(Number.isFinite(quietMs) && quietMs >= READ_FIRST_QUIET_MS)) return { ok: false, reason: 'settling' };
+    const late = Number.isFinite(claudeUpAt) && claudeUpAt > 0 && Number.isFinite(now) && now - claudeUpAt >= READ_FIRST_LATE_MS;
+    if (!(Number.isFinite(quietMs) && quietMs >= (late ? READY_QUIET_MS : READ_FIRST_QUIET_MS))) return { ok: false, reason: 'settling' };
     if (!Number.isFinite(claudeUpAt) || claudeUpAt <= 0 || !Number.isFinite(now) || now - claudeUpAt < READ_FIRST_UP_MS) return { ok: false, reason: 'settling' };
     if (dirty !== false) return { ok: false, reason: 'draft' };
     return { ok: true };

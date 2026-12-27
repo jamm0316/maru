@@ -17,9 +17,10 @@ const BRAND_BG = ['#FFFAEE', '#FFE0A8']; // 폰 아이콘과 같은 크림색 �
 const FACE_SRC = [['zoom=1.08,cy=.3', 'zoom=1.,cy=.3'], ['.02+(5.4-D)*.125', '.22+(5.4-D)*.125'], ['vec2(0.,cy)', 'vec2(-.02,cy)'], ['vec3(.34,-.84,-.22)', 'vec3(-.2,-.9,-.5)']].reduce((s, [a, b]) => swap(s, a, b), DOG_SRC);
 const POSE = { blink: 0, wink: 0, lie: 0, smile: 0, perk: 0, off: 0, hop: 0, br: 0, wag: 0, pawL: 0, pawR: 0, D: 5.4, spin: 0, sq: 1 };
 const FACE = { src: FACE_SRC, v: { ...POSE, wink: 1, smile: 1, perk: 0.15 }, hr: [0, -0.08, -0.14] };
-const SIT = { src: DOG_SRC, v: { ...POSE, smile: 1, perk: 0.3 }, hr: [0, 0.1, -0.06] };
 // 랜딩의 멈춘 그림은 랜딩의 움직이는 강아지(site/make-dog.js)와 같은 구도로 그린다: WebGL 이 켜질 때 그림이 튀지 않는다
 const LAND = () => ({ src: require('../../site/make-dog.js')(), v: { ...POSE }, hr: [0, 0.035, 0] });
+// 첫 화면과 링크 그림의 강아지: 두루마리를 물고 앉아 있다
+const HOLD = () => ({ src: require('../../site/make-dog.js')(), v: { ...POSE, hold: 1, perk: 0.3 }, hr: [0, 0.035, 0] });
 
 // 메뉴 막대 아이콘용 격자 18x18. 앉은 강아지(오른쪽을 본다). 직접 찍은 도트다.
 // 머리 윗선은 둥글고, 귀는 머리 뒤쪽에서 아래로 늘어지며 목과 사이에 투명 1칸이 있다. 눈 구멍은 한 칸.
@@ -184,8 +185,9 @@ const shrink = (img, px) => (px === 1024 ? img : img.resize({ width: px, height:
 
 // 링크를 붙였을 때 보이는 그림(1200x630)
 const ogHtml = (dog) => `<body style="margin:0;width:1200px;height:630px;overflow:hidden;background:radial-gradient(circle at 78% 62%,#3a2470 0,#150f26 38%,#0A0A0B 70%);color:#F2F2F3;font-family:Inter,-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif">
-<div style="position:absolute;left:80px;top:170px;font-weight:700;font-size:44px">Maru</div>
-<div style="position:absolute;left:80px;top:244px;font-weight:700;font-size:74px;line-height:1.08;letter-spacing:-3px">Many agents.<br><span style="color:#C4B5FD">One conversation.</span></div>
+<div style="position:absolute;left:80px;top:172px;font-weight:600;font-size:32px;color:#C4C2CE">Maru, your work partner for Mac</div>
+<div style="position:absolute;left:80px;top:222px;font-weight:700;font-size:124px;line-height:1.1;letter-spacing:-5px">All done.</div>
+<div style="position:absolute;left:80px;top:382px;font-weight:400;font-size:32px;line-height:1.45;color:#C4C2CE">You don’t have to do it all yourself.</div>
 <img src="data:image/png;base64,${dog.toString('base64')}" style="position:absolute;right:30px;bottom:0;height:480px"></body>`;
 
 async function brand() {
@@ -198,8 +200,8 @@ async function brand() {
   fs.writeFileSync(path.join(__dirname, '..', 'renderer', 'brand.png'), shrink(img, 96));
   if (fs.existsSync(site)) {
     for (const [name, px] of [['logo.png', 120], ['favicon.png', 64], ['apple-touch-icon.png', 180]]) fs.writeFileSync(path.join(site, name), shrink(img, px));
-    for (const [name, pose, px] of [['maru-sit', LAND(), 720]]) fs.writeFileSync(path.join(site, name + '.webp'), await dogShot(win, pose, px, { type: 'image/webp' }));
-    await win.loadURL('data:text/html,' + encodeURIComponent(ogHtml(await dogShot(win, SIT, 700, { crop: true }))));
+    for (const [name, pose, px] of [['maru-sit', LAND(), 720], ['maru-hold', HOLD(), 720]]) fs.writeFileSync(path.join(site, name + '.webp'), await dogShot(win, pose, px, { type: 'image/webp' }));
+    await win.loadURL('data:text/html,' + encodeURIComponent(ogHtml(await dogShot(win, HOLD(), 700, { crop: true }))));
     await new Promise((r) => setTimeout(r, 600));
     fs.writeFileSync(path.join(site, 'og.png'), (await win.webContents.capturePage({ x: 0, y: 0, width: 1200, height: 630 })).toPNG());
   }

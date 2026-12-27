@@ -96,7 +96,8 @@ canvas.dogc{image-rendering:pixelated;display:block}
 .m li{margin:0}.m li+li{margin-top:4px}
 .m li>ul,.m li>ol{margin:4px 0 0}
 .m code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--fill2);padding:1px 5px;border-radius:6px}
-.m pre{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--fill);overflow-x:auto;font-size:13px;line-height:1.45}
+.m pre{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--fill);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.45}
+.m pre.art{white-space:pre;overflow-wrap:normal;overflow-x:auto}
 .m pre code{background:none;padding:0}
 .m blockquote{margin:0 0 10px;padding-left:12px;border-left:3px solid var(--hair);color:var(--soft)}
 .m hr{border:0;border-top:1px solid var(--hair);margin:14px 0}
@@ -265,7 +266,9 @@ button.press,.cmp .plus.press,summary.press{background:var(--pressbg);color:var(
 .av.press{background:var(--avbg);transform:scale(.93)}
 .sf-fold>summary.press{transform:none;border-radius:12px}
 .row.press{transform:none}
-.u.pend{opacity:.6}
+.u.pend{opacity:.8}
+/* 맥에 닿기를 기다리는 까닭(R30) */
+.pnote{align-self:flex-end;max-width:84%;margin-top:2px;padding:0 6px;font-size:13px;line-height:18px;text-align:right;color:var(--mute)}.pnote:empty{display:none}
 /* 내 말풍선 안의 인용과 붙여 넣은 글(R22): 붙여 넣은 글은 첫 줄만 보이고 누르면 펼쳐진다 */
 .u-from{display:block;font-size:12px;opacity:.7}
 .u-re{margin:0 0 8px;padding-left:10px;border-left:3px solid currentColor;font-size:14px;opacity:.7}
