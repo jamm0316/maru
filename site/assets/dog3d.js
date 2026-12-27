@@ -61,7 +61,7 @@ void main(){
     c=mix(c,W,clamp(max(max(w,ch*(1.-inHead*step(.1,hq.y))),max(pw,tl)),0.,1.));
     float bl=1.-smoothstep(.05,.14,length(vec2(abs(hq.x)-.36,hq.y-.3)));c=mix(c,vec3(1.,.5,.36),bl*.4*step(.2,hq.z)*.5);
     if(hq.z>.3){vec2 v=vec2(abs(hq.x),hq.y);float d=1.;if(smile>.3){d=abs(length(v-vec2(0.,.3))-.125);d=max(d,v.y-.255);}if(bk(hq.x)>=.9){vec2 z=v-vec2(.245,.485);float up=mix(1.,-1.,max(smile,step(.5,wink)));d=min(d,max(abs(length(z-vec2(0.,.06*up))-.088),(z.y-.02*up)*up));}c=mix(vec3(.2,.09,.04),c,smoothstep(.01,.022,d));}
-  }else if(m<2.5)c=E;else if(m<3.5)c=vec3(.09,.05,.04);else if(m<4.5)c=vec3(.05,.03,.03);else if(m<5.5){vec3 z=sc(hq);c=vec3(.95,.92,.98);if(abs(z.x)>.425)c*=.62+.38*smoothstep(-.5,.3,sin(length(z.yz)*170.+atan(z.y,z.z)));else c*=.7+.3*smoothstep(0.,.03,abs(atan(z.y,z.z)+.25));}else c=vec3(.42,.22,.95);
+  }else if(m<2.5)c=E;else if(m<3.5)c=vec3(.09,.05,.04);else if(m<4.5)c=vec3(.05,.03,.03);else if(m<5.5){vec3 z=sc(hq);c=vec3(.95,.92,.98);if(abs(z.x)>.425)c*=.76+.24*smoothstep(-.9,.9,sin(length(z.yz)*115.+atan(z.y,z.z)));else c*=.84+.16*smoothstep(0.,.09,abs(atan(z.y,z.z)+.25));}else c=vec3(.42,.22,.95);
   if(m<2.5){vec3 g=vec3(ns(q*42.),ns(q*42.+9.),ns(q*42.+21.))-.5;n=normalize(n+g*.1);}
   vec3 l=normalize(vec3(-.55,.85,.75));float d=dot(n,l),w=clamp(d*.6+.4,0.,1.);
   float ao=1.;{float s=1.;for(int i=1;i<4;i++){float k=.07*float(i);ao-=s*(k-map(p+n*k).x)*1.5;s*=.6;}ao=clamp(ao,.35,1.);}

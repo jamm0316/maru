@@ -10,7 +10,7 @@ function build() {
   s = swap(s, 'uniform float D,spin,sq,wink;', 'uniform float D,spin,sq,wink,hold;');
   s = swap(s, 'float bk(float x)', 'vec3 sc(vec3 q){vec3 z=q-vec3(0.,.13,.72);z.xy*=rot(-.07);z.xz*=rot(.3);return z;}\nfloat bk(float x)');
   s = swap(s, '  r.x*=min(1.,sq)*.95;return r;}', '  if(hold>.5){vec3 z=sc(q);float d=length(z.yz);r=un(r,vec2(max(d-.088,abs(z.x)-.42)-.014,5.));r=un(r,vec2(max(d-.1,abs(z.x)-.05)-.012,6.));}\n  r.x*=min(1.,sq)*.95;return r;}');
-  s = swap(s, 'else c=vec3(.05,.03,.03);', 'else if(m<4.5)c=vec3(.05,.03,.03);else if(m<5.5){vec3 z=sc(hq);c=vec3(.95,.92,.98);if(abs(z.x)>.425)c*=.62+.38*smoothstep(-.5,.3,sin(length(z.yz)*170.+atan(z.y,z.z)));else c*=.7+.3*smoothstep(0.,.03,abs(atan(z.y,z.z)+.25));}else c=vec3(.42,.22,.95);');
+  s = swap(s, 'else c=vec3(.05,.03,.03);', 'else if(m<4.5)c=vec3(.05,.03,.03);else if(m<5.5){vec3 z=sc(hq);c=vec3(.95,.92,.98);if(abs(z.x)>.425)c*=.76+.24*smoothstep(-.9,.9,sin(length(z.yz)*115.+atan(z.y,z.z)));else c*=.84+.16*smoothstep(0.,.09,abs(atan(z.y,z.z)+.25));}else c=vec3(.42,.22,.95);');
   s = swap(s, '(m<3.5?.35:.5)', '(m<3.5?.35:m<4.5?.5:.12)');
   s = swap(s, "'sq', 'wink'];", "'sq', 'wink', 'hold'];");
   s = swap(s, "['sq', sq]]", "['sq', sq], ['hold', this.hold ? 1 : 0]]");

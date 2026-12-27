@@ -171,7 +171,7 @@
     var acts = ['wink', 'tilt', 'look', 'nod', 'lean'];
     ['hero', 'end'].forEach(function (k) { var el = $('#dog-' + k); slots[k] = { el: el, img: $('img', el), seen: 0, mood: 'idle' }; });
     if (!calm && D3 && window.IntersectionObserver) {
-      cv = document.createElement('canvas'); dog = new D3.Dog3D(cv, window.innerWidth < 860 ? 400 : 520);
+      cv = document.createElement('canvas'); dog = new D3.Dog3D(cv, window.innerWidth < 860 ? 560 : 720);
       if (!dog.ok) dog = null;
     }
     if (dog) {
@@ -194,9 +194,9 @@
       mood: function (k, m) { slots[k].mood = m; },
       draw: function (now) {
         if (!dog || !here || now - last < 32) return;
-        // Too slow for this machine: go down to a smaller picture once, then to the still.
+        // Too slow for this machine: go down to a smaller picture step by step, then to the still.
         if (last && now - last > 90) slow++; else slow = Math.max(0, slow - 0.25);
-        if (slow > 25) { slow = 0; if (cv.width > 320) { cv.width = cv.height = 320; dog.px = 320; dog.init(); } else { slots[here].img.style.visibility = ''; cv.remove(); dog = null; return; } }
+        if (slow > 25) { slow = 0; if (cv.width > 320) { cv.width = cv.height = dog.px = Math.max(320, Math.round(cv.width * 0.65)); dog.init(); } else { slots[here].img.style.visibility = ''; cv.remove(); dog = null; return; } }
         last = now;
         var sl = slots[here];
         dog.hold = here === 'hero'; // it brings the finished work to the first screen
