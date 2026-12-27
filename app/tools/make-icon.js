@@ -185,7 +185,7 @@ const shrink = (img, px) => (px === 1024 ? img : img.resize({ width: px, height:
 // 링크를 붙였을 때 보이는 그림(1200x630)
 const ogHtml = (dog) => `<body style="margin:0;width:1200px;height:630px;overflow:hidden;background:radial-gradient(circle at 78% 62%,#3a2470 0,#150f26 38%,#0A0A0B 70%);color:#F2F2F3;font-family:Inter,-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif">
 <div style="position:absolute;left:80px;top:170px;font-weight:700;font-size:44px">Maru</div>
-<div style="position:absolute;left:80px;top:244px;font-weight:700;font-size:74px;line-height:1.08;letter-spacing:-3px">Many agents.<br><span style="color:#C4B5FD">One conversation.</span></div>
+<div style="position:absolute;left:80px;top:240px;font-weight:700;font-size:66px;line-height:1.12;letter-spacing:-2.5px">What did I do<br>this week?<br><span style="color:#C4B5FD">Maru wrote it down.</span></div>
 <img src="data:image/png;base64,${dog.toString('base64')}" style="position:absolute;right:30px;bottom:0;height:480px"></body>`;
 
 async function brand() {

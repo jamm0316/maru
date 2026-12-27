@@ -51,7 +51,7 @@
   });
   apply();
 
-  /* ---------- copy the install command ---------- */
+  /* ---------- copy the address ---------- */
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) return navigator.clipboard.writeText(text);
     return new Promise(function (resolve, reject) {
@@ -63,19 +63,6 @@
       ok ? resolve() : reject();
     });
   }
-  $$('.copy-btn').forEach(function (b) {
-    var box = b.parentNode, code = $('.cmd-text', box), live = $('[aria-live]', box), timer = null;
-    b.addEventListener('click', function () {
-      copyText(code.textContent.trim()).then(function () {
-        b.textContent = t('install.copied'); live.textContent = t('install.copied');
-        clearTimeout(timer);
-        timer = setTimeout(function () { b.textContent = t('install.copy'); live.textContent = ''; }, 2000);
-      }, function () {
-        var r = document.createRange(); r.selectNodeContents(code);
-        var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
-      });
-    });
-  });
 
   /* ---------- the download buttons ---------- */
   $$('[data-link="download"]').forEach(function (a) {
@@ -187,27 +174,6 @@
   }
   function dot(g, l, x, y, size, a) { if (a > 0.012) { g.globalAlpha = Math.min(1, a); g.drawImage(SPRITE[l.warm], x - size / 2, y - size / 2, size, size); } }
 
-  // A speech bubble drawn in lights: outline, tail and two lines of text. Returns n points around 0,0.
-  function bubble(n, w, h, right, r) {
-    var out = [], c = h * 0.32, a = w / 2, b = h / 2, k, q;
-    var edge = Math.round(n * 0.66), per = 2 * (w - 2 * c) + 2 * (h - 2 * c) + 2 * Math.PI * c;
-    for (k = 0; k < edge; k++) {
-      q = (k + r() * 0.5) / edge * per; var x, y, A;
-      var S = [w - 2 * c, Math.PI * c / 2, h - 2 * c, Math.PI * c / 2, w - 2 * c, Math.PI * c / 2, h - 2 * c, Math.PI * c / 2], i = 0;
-      while (i < 7 && q > S[i]) { q -= S[i]; i++; }
-      A = q / c;
-      if (i === 0) { x = -a + c + q; y = -b; } else if (i === 1) { x = a - c + Math.sin(A) * c; y = -b + c - Math.cos(A) * c; }
-      else if (i === 2) { x = a; y = -b + c + q; } else if (i === 3) { x = a - c + Math.cos(A) * c; y = b - c + Math.sin(A) * c; }
-      else if (i === 4) { x = a - c - q; y = b; } else if (i === 5) { x = -a + c - Math.sin(A) * c; y = b - c + Math.cos(A) * c; }
-      else if (i === 6) { x = -a; y = b - c - q; } else { x = -a + c - Math.cos(A) * c; y = -b + c - Math.sin(A) * c; }
-      out.push([x, y]);
-    }
-    var tail = Math.round(n * 0.08), text = n - edge - tail, one = Math.ceil(text * 0.6);
-    for (k = 0; k < tail; k++) { q = k / tail; out.push([(right ? 1 : -1) * (a - c * 0.7 + q * c * 0.5), b + q * h * 0.2]); }
-    for (k = 0; k < text; k++) out.push(k < one ? [-a * 0.66 + k / one * a * 1.32, -h * 0.13] : [-a * 0.66 + (k - one) / (text - one) * a * 0.8, h * 0.15]);
-    return out;
-  }
-
   /* ---------- one dog for the whole page ---------- */
   // A page may hold few WebGL contexts, so a single canvas moves to whichever place is in view.
   var Dog = (function () {
@@ -253,176 +219,106 @@
     };
   })();
 
-  /* ---------- scene 1: one night on the ridge ---------- */
+  /* ---------- scene 1: the answer in hand, on the ridge ---------- */
   var Story = (function () {
-    var sec = $('.story'), hills = [0, 1, 2, 3].map(function (i) { return $('#hill' + i); }), sky = $('#sky'), lay = $('#lights');
-    var copy = $('.hero-copy'), hint = $('.hint'), say = $('.stage .say'), caps = $$('.caps p'), aura = $('.stage .aura'), pet = $('.stage .hero-dog');
-    var W = 0, H = 0, peak = 0, G = null, L = [], groups = 0, pos = 0, SIZE = 280, low = false;
-    var WHEN = [[0.02, 0.27], [0.30, 0.61], [0.66, 2]];
+    var sec = $('.story'), hills = [0, 1, 2, 3].map(function (i) { return $('#hill' + i); }), sky = $('#sky'), lay = $('#lights'), got = $('.hero-got'), copy = $('.hero-copy'), pet = $('.stage .hero-dog');
+    var W = 0, H = 0, peak = 0, G = null, L = [];
     function build() {
       var small = phone(), r = rng(7), k, i;
-      W = root.clientWidth; H = $('.stage').clientHeight; if (calm) H = window.innerHeight;
-      peak = H * (small ? 0.865 : 0.845);
-      // Maru fits between the words and the ridge. With no room (a low window), Maru comes in once the words have gone.
-      var room = (peak - copy.offsetTop - copy.offsetHeight - 16) / 0.8; SIZE = clamp(H * (small ? 0.30 : 0.31), 120, 330);
-      low = room < 140 && !calm; if (!low) SIZE = clamp(room, 110, SIZE); pet.style.setProperty('--dog', SIZE + 'px');
+      W = root.clientWidth; H = sec.clientHeight;
+      peak = H * (small ? 0.93 : H < 780 ? 0.90 : 0.86);
+      // Maru sits beside the sheet, or under it on a phone, as large as the free height allows.
+      var x = small ? W / 2 : W / 2 - Math.min(230, W * 0.18), foot = peak + ridge(x, W);
+      var top = small ? got.offsetTop + got.offsetHeight : copy.offsetTop + copy.offsetHeight, size = clamp((foot - top - 12) / 0.8, 110, small ? 190 : 290);
+      pet.style.setProperty('--dog', size + 'px'); pet.style.transform = 'translate(' + x + 'px,' + (foot + 3) + 'px)';
       stars(fit(sky, W, H, 2), W, H, small ? 90 : 220, 0.78);
-      for (i = 0; i < 4; i++) {
-        hills[i].style.height = H * 1.35 + 'px'; var g = fit(hills[i], W, H * 1.35, 1.5);
-        if (i) farHill(g, W, H, FAR[i]); else frontHill(g, W, H, peak);
-      }
+      for (i = 0; i < 4; i++) { var g = fit(hills[i], W, H, 1.5); if (i) farHill(g, W, H, FAR[i]); else frontHill(g, W, H, peak); }
       G = fit(lay, W, H, small ? 1.5 : 1.75);
-      // Where the conversations hang: around the words, never behind them.
-      var P = small ? [[0.25, 0.345, 0.36], [0.75, 0.43, 0.36], [0.26, 0.525, 0.34]] : [[0.115, 0.25, 0.145], [0.89, 0.23, 0.15], [0.20, 0.56, 0.18], [0.80, 0.53, 0.17], [0.355, 0.49, 0.11]];
-      groups = P.length; var per = small ? 78 : 92, home = slope(groups * per, W, H * 0.33, 29); L = [];
-      for (i = 0; i < groups; i++) {
-        var bw = P[i][2] * W, pts = bubble(per, bw, Math.min(bw * 0.46, H * 0.15), i % 2, r);
-        for (k = 0; k < per; k++) {
-          var edge = small ? 0.09 : 0.32, side = r() < 0.5 ? r() * edge : 1 - r() * edge;
-          L.push({ sx: side * W, sy: H * (0.10 + r() * 0.64), bx: P[i][0] * W + pts[k][0], by: P[i][1] * H + pts[k][1], g: i, h: home[i * per + k], hero: k % 3 === 0 ? 1 : 0,
-            z: 0.5 + Math.pow(r(), 3) * 1.1, ph: r() * 7, dl: r(), warm: r() < 0.3 ? 1 : 0 });
-        }
-      }
+      L = slope(small ? 60 : 150, W, H * 0.2, 29).map(function (h) { return { x: h.x, y: peak + h.y, s: 9 + h.d * 22, ph: r() * 7, warm: r() < 0.3 ? 1 : 0 }; });
+      for (k = 0; k < (small ? 24 : 70); k++) { var edge = small ? 0.1 : 0.28; L.push({ x: (r() < 0.5 ? r() * edge : 1 - r() * edge) * W, y: H * (0.08 + r() * 0.6), s: 11 + Math.pow(r(), 3) * 22, ph: r() * 7, warm: r() < 0.3 ? 1 : 0, fly: 1 }); }
+      if (calm) draw(0);
     }
-    function draw(now, still) {
-      var max = H * 2, y = still ? max : clamp(window.scrollY - sec.offsetTop, 0, max);
-      pos = still ? y : Math.abs(y - pos) < 0.4 ? y : pos + (y - pos) * 0.16;
-      var v = pos / H, q = clamp((v - 0.3) / 1.6, 0, 1), i, small = phone();
-      var out = seg(v, 0.08, 0.5), lift = still ? 0 : seg(q, 0.50, 0.92) * H * (small ? 0.17 : 0.20), near = still ? 1 : 1 + seg(q, 0.5, 0.92) * 0.22;
-      if (!still) {
-        copy.style.opacity = say.style.opacity = 1 - out; copy.style.transform = 'translateY(' + -pos * 0.55 + 'px)'; copy.style.visibility = out > 0.98 ? 'hidden' : '';
-        hint.style.opacity = 1 - seg(v, 0.02, 0.2);
-        caps.forEach(function (c, n) {
-          var a = seg(q, WHEN[n][0], WHEN[n][0] + 0.05), b = seg(q, WHEN[n][1] - 0.04, WHEN[n][1]);
-          c.style.opacity = a * (1 - b); c.style.transform = 'translateY(' + ((1 - a) * 22 - b * 14) + 'px)';
-        });
-        [1, 0.62, 0.4, 0.24].forEach(function (f, n) { hills[n].style.transform = 'translate3d(0,' + (-lift * f + (n ? (1 - v / 2) * n * 5 : 0)) + 'px,0)'; });
-        // The night darkens as the conversations go out, and warms again around Maru.
-        aura.style.opacity = 1 - seg(q, 0.30, 0.52) * 0.9 + seg(q, 0.62, 0.9) * 0.9;
-        aura.style.transform = 'translateY(' + -lift * 0.8 + 'px)';
-      }
-      pet.style.opacity = low ? seg(v, 0.35, 0.6) : 1;
-      pet.style.transform = 'translate3d(' + W / 2 + 'px,' + (peak - lift + 3) + 'px,0) scale(' + near + ')';
-      Dog.mood('hero', q > 0.27 && q < 0.6 ? 'think' : q > 0.8 ? 'done' : 'idle');
+    function draw(now) {
       G.clearRect(0, 0, W, H); G.globalCompositeOperation = 'lighter';
-      var talk = seg(q, 0, 0.13);
-      for (i = 0; i < L.length; i++) {
-        var l = L[i], off = seg(q, 0.285 + l.g * 0.17 / groups + l.dl * 0.02, 0.32 + l.g * 0.17 / groups + l.dl * 0.03);
-        var a0 = 0.60 + l.dl * 0.13, f = clamp((q - a0) / 0.17, 0, 1), fe = ease(f);
-        var tw = 0.78 + 0.22 * Math.sin(now / 900 + l.ph), g1 = ease(clamp((talk * 1.5 - l.dl * 0.5), 0, 1));
-        var x = mix(l.sx + Math.sin(now / 5200 + l.ph) * 14, l.bx, g1), yy = mix(l.sy + Math.cos(now / 4300 + l.ph) * 12, l.by, g1);
-        var hx = W / 2 + (l.h.x - W / 2) * mix(1, 1.04, near - 1), hy = peak - lift + l.h.y;
-        if (fe > 0) { x = mix(x, hx, fe); yy = mix(yy, hy, fe) - Math.sin(fe * Math.PI) * H * 0.10; }
-        var lit = mix(mix(l.hero ? 0.85 : 0, 0.92, g1), 0.07, off); lit = mix(lit, 1, clamp(f * 5, 0, 1));
-        var size = mix(mix(22 * l.z, 17, g1), 9 + l.h.d * 24 * (0.7 + l.z * 0.4), fe);
-        dot(G, l, x, yy, size * (small ? 0.85 : 1), lit * tw);
-      }
+      L.forEach(function (l) { dot(G, l, l.x + (l.fly ? Math.sin(now / 5200 + l.ph) * 14 : 0), l.y + (l.fly ? Math.cos(now / 4300 + l.ph) * 12 : 0), l.s, 0.6 + 0.3 * Math.sin(now / 900 + l.ph)); });
       G.globalAlpha = 1; G.globalCompositeOperation = 'source-over';
     }
     return { sec: sec, build: build, draw: draw };
   })();
 
-  /* ---------- scene 2: a day with Maru, played by the visitor ---------- */
-  var Play = (function () {
-    var box = $('.play'), view = $('.view'), log = $('.log'), clock = $('.clock'), sun = $('.sun'), moon = $('.moon'), spark = $('.spark'), pick = $('.pick');
-    var dusk = $('.a-dusk'), night = $('.a-night'), dawn = $('.a-dawn'), st = $('#day-stars'), hill = $('#day-hill'), lay = $('#day-lights'), pet = $('#dog-day');
-    var HOURS = [9 + 20 / 60, 18, 27.5, 32], PART = { ask: 1, set: 1, night: 2, kept: 2, dawn: 2, new: 3, look: 3, found: 3, call: 4, done: 4, end: 5 };
-    var W = 0, H = 0, peak = 0, mid = 0, dogW = 300, G = null, L = [], v = 0, from = 0, state = '', how = '', beta = '', timers = [], byKey = false, since = 0;
-    $('.a-day').style.opacity = 1;
+  /* ---------- scene 2: one week, played by scrolling ---------- */
+  var Week = (function () {
+    var walk = $('.walk'), scene = $('.scene'), view = $('.view'), sheet = $('.sheet.grow'), slot = $('.sheet.slot'), spark = $('.spark'), pet = $('#dog-day'), days = $$('.day'), lines = $$('.sh-l li', sheet), dial = $$('.dial button');
+    var sun = $('.sun'), moon = $('.moon'), dusk = $('.a-dusk'), night = $('.a-night'), dawn = $('.a-dawn'), st = $('#day-stars'), hill = $('#day-hill'), lay = $('#day-lights');
+    // Where each day starts, in screens scrolled, and the hour the sky shows at each point of the way.
+    var FROM = [0, 0.8, 1.6, 2.5, 2.9], LAST = 4, SKY = [[0, 9.3], [0.55, 18], [0.95, 31.5], [1.4, 34], [1.75, 62], [2.35, 64], [2.6, 82], [2.9, 95], [3.2, 113.4], [4, 114]];
+    var W = 0, H = 0, peak = 0, mid = 0, dogW = 0, G = null, L = [], pin = false, at = -1, timers = [];
 
-    function wait(f, ms) { timers.push(setTimeout(f, calm ? 0 : ms)); }
-    function has(e, a, x) { return e.getAttribute(a).split(' ').indexOf(x) >= 0; }
-    function show(n) {
-      state = n; box.className = 'play at-' + n + (v >= 200 || PART[n] > 2 ? ' tue' : '') + (n === 'dawn' || (n === 'kept' && calm) ? ' kept' : '');
-      $$('[data-s]', box).forEach(function (e) { e.classList.toggle('now', has(e, 'data-s', n)); });
-      choose();
-      $('.prog-n').textContent = PART[n] + '/5'; $$('.prog i').forEach(function (e, i) { e.classList.toggle('on', i < PART[n]); });
-      log.scrollTop = n === 'end' ? 0 : log.scrollHeight;
-      Dog.mood('day', { ask: 'listen', look: 'think', found: 'done', call: 'listen', end: 'done' }[n] || 'idle');
-      since = performance.now();
-      // The pressed button is gone: keep the keyboard here, unless the visitor has moved on. The download is never focused for them.
-      var at = document.activeElement, next = (n !== 'end' && $('.hand .now button')) || $('.hand');
-      if (byKey && (at === document.body || box.contains(at))) next.focus({ preventScroll: true });
+    function hour(p) { for (var i = 1; i < SKY.length; i++) if (p <= SKY[i][0]) return mix(SKY[i - 1][1], SKY[i][1], (p - SKY[i - 1][0]) / (SKY[i][0] - SKY[i - 1][0])); return SKY[SKY.length - 1][1]; }
+    function wait(f, ms) { timers.push(setTimeout(f, ms)); }
+    function write(n) { lines.forEach(function (l, i) { l.classList.toggle('on', i < n); }); }
+    // The same sheet moves into Friday's chat: what piled up is the answer.
+    function carry() {
+      if (at !== 4) { sheet.style.transform = ''; return; }
+      var a = slot.getBoundingClientRect(), b = scene.getBoundingClientRect();
+      sheet.style.transform = 'translate(' + (a.left - b.left - sheet.offsetLeft) + 'px,' + (a.top - b.top - sheet.offsetTop) + 'px)';
     }
-    function choose() {
-      $$('.play [data-if], .end [data-if]').forEach(function (e) { var k = e.getAttribute('data-if'); e.classList.toggle('yes', k === how || k === beta || (k === 'none' && state !== 'end')); });
-      if (state !== 'end') $$('.end [data-if]').forEach(function (e) { e.classList.toggle('yes', e.getAttribute('data-if') === 'none'); });
+    function fly(n) {
+      if (!spark.animate) return;
+      var b = scene.getBoundingClientRect(), q = lines[n].getBoundingClientRect(), t = $('.talk', days[n]), f = t && t.getBoundingClientRect();
+      if (!f) return;
+      function to(x, y, s, o) { return { transform: 'translate(' + (x - b.left) + 'px,' + (y - b.top) + 'px) scale(' + s + ')', opacity: o }; }
+      spark.animate([to(f.right - 40, f.top + f.height * 0.6, 0.6, 0), to(f.right - 20, f.top + f.height * 0.5, 1.2, 1), to(q.left + 8, q.top + q.height / 2, 0.8, 1), to(q.left + 8, q.top + q.height / 2, 0.3, 0)], { duration: 620, easing: 'ease-in-out' });
     }
-    // The decision leaves its bubble as a light, passes over sleeping Maru and lands as a line in the memory file.
-    function fly() {
-      var line = $('.file .add'), b = box.getBoundingClientRect(), p = pick.getBoundingClientRect(), q = line.getBoundingClientRect(), d = pet.getBoundingClientRect();
-      function at(x, y, s, o) { return { transform: 'translate(' + (x - b.left) + 'px,' + (y - b.top) + 'px) scale(' + s + ')', opacity: o }; }
-      if (!spark.animate) return box.classList.add('kept');
-      spark.animate([at(p.left + 12, Math.max(p.top, log.getBoundingClientRect().top) + 14, 0.5, 0), at(p.left, p.top + 6, 1, 1), at(d.left + d.width * 0.62, d.top + d.height * 0.12, 1.5, 1), at(q.left + 14, q.top + q.height / 2, 0.8, 1), at(q.left + 14, q.top + q.height / 2, 0.3, 0)], { duration: 1700, easing: 'ease-in-out' });
-      wait(function () { box.classList.add('kept'); }, 1350);
+    function enter(n) {
+      var step = n === at + 1 && at >= 0; at = n; timers.forEach(clearTimeout); timers = [];
+      days.forEach(function (d, i) { d.classList.toggle('now', i === n); });
+      dial.forEach(function (b, i) { if (i === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+      scene.classList.toggle('fri', n === 4);
+      if (n < 4) {
+        write(n); // the days before are already on the sheet
+        if (n === 3) wait(function () { write(4); }, 250);
+        else { wait(function () { fly(n); }, 900); wait(function () { write(n + 1); }, 1450); }
+        carry();
+      } else { write(4); wait(carry, step ? 500 : 0); if (step) wait(function () { Dog.play('hop'); }, 1200); }
+      Dog.mood('day', ['listen', 'idle', 'listen', 'idle', 'done'][n]);
     }
-    var go = {
-      ask: function () { how = beta = ''; v = 0; show('ask'); },
-      night: function () {
-        show('night'); from = performance.now();
-        wait(function () { show('kept'); if (!calm) fly(); }, 2100);
-        wait(function () { v = 300; from = 0; show('dawn'); }, 5400);
-      },
-      new: function () { show('new'); },
-      look: function () { show('look'); wait(function () { show('found'); }, 1100); wait(function () { show('call'); }, 3300); }
-    };
-    // Buttons share one place, so someone pressing fast must not press the download by accident.
-    box.addEventListener('click', function (e) { if (state === 'end' && performance.now() - since < 1200) { e.preventDefault(); e.stopPropagation(); } }, true);
-    box.addEventListener('click', function (e) {
-      var b = e.target.closest('button'); if (!b) return;
-      byKey = e.detail === 0; timers.forEach(clearTimeout); timers = [];
-      if (b.hasAttribute('data-how')) { how = b.getAttribute('data-how'); show('set'); }
-      else if (b.hasAttribute('data-beta')) { beta = b.getAttribute('data-beta'); show('done'); wait(function () { show('end'); }, 1300); }
-      else if (go[b.getAttribute('data-go')]) go[b.getAttribute('data-go')]();
-    });
-    show('ask');
+    dial.forEach(function (b, i) { b.addEventListener('click', function () { window.scrollTo({ top: walk.getBoundingClientRect().top + window.scrollY + (FROM[i] + (i === 4 ? 0.5 : 0.25)) * window.innerHeight, behavior: 'smooth' }); }); });
 
     function build() {
-      W = view.clientWidth; H = view.clientHeight; var small = phone();
-      dogW = small ? 140 : Math.min(300, W * 0.28); mid = small ? W * 0.68 : (W - $('.talk').offsetWidth - 24) / 2; peak = H * (small ? 0.88 : 0.80);
-      stars(fit(st, W, H, 2), W, H, 90, 0.7);
+      pin = !calm && window.innerWidth >= 1100 && window.innerHeight >= 640;
+      root.classList.toggle('pin', pin); at = -1; sheet.style.transform = '';
+      if (!pin) { timers.forEach(clearTimeout); timers = []; return; }
+      W = view.clientWidth; H = view.clientHeight;
+      mid = sheet.offsetLeft + sheet.offsetWidth / 2; peak = H * 0.87;
+      dogW = clamp((peak - sheet.offsetTop - sheet.offsetHeight - 16) / 0.8, 130, 250);
+      stars(fit(st, W, H, 2), W, H, 140, 0.7);
       // The summit sits under Maru, so the hills are drawn around that point.
-      var g = fit(hill, W, H, 2), w = 2 * Math.max(mid, W - mid), y = small ? peak * 1.06 : H; g.translate(mid - w / 2, 0);
-      farHill(g, w, y, { base: 0.80, amp: 0.24, seed: 23.6, rough: 2.3, top: '#2A2058', low: '#3D2D78' }); farHill(g, w, y, { base: 0.88, amp: 0.18, seed: 5.2, rough: 3.1, top: '#1B1438', low: '#281D50' }); frontHill(g, w, H, peak);
-      G = fit(lay, W, H, 2);
+      var g = fit(hill, W, H, 1.5), w = 2 * Math.max(mid, W - mid); g.translate(mid - w / 2, 0);
+      farHill(g, w, H, { base: 0.84, amp: 0.22, seed: 23.6, rough: 2.3, top: '#2A2058', low: '#3D2D78' }); farHill(g, w, H, { base: 0.92, amp: 0.16, seed: 5.2, rough: 3.1, top: '#1B1438', low: '#281D50' }); frontHill(g, w, H, peak);
+      G = fit(lay, W, H, 1.5);
       pet.style.setProperty('--dog', dogW + 'px'); pet.style.left = mid - dogW / 2 + 'px'; pet.style.top = peak + 3 - dogW * 0.893 + 'px';
-      var r = rng(3), home = slope(70, mid * 2, H - peak, 5);
-      L = home.map(function (h, i) { return { h: h, a: r() * 6.3, rad: 0.6 + r() * 0.6, warm: i % 3 ? 0 : 1, to: home[i % 26], keep: i < 26, dl: r(), ph: r() * 7 }; });
+      // Each day's talk stays as lights on the slope.
+      var r = rng(3); L = slope(88, w, H * 0.14, 5).map(function (h, i) { return { x: h.x + mid - w / 2, y: peak + h.y, s: 9 + h.d * 20, day: i % 4, lit: 0, warm: i % 3 ? 0 : 1, ph: r() * 7 }; });
+      draw(performance.now());
     }
     function draw(now) {
-      if (view.clientHeight !== H) build();
-      if (from) { var x = now - from; v = x < 2000 ? 170 * ease(x / 2000) : x < 4000 ? mix(170, 215, (x - 2000) / 2000) : mix(215, 300, ease((x - 4000) / 1400)); }
-      else if (calm && PART[state] > 1) v = 300;
-      var k = Math.min(2, Math.floor(v / 100)), hr = mix(HOURS[k], HOURS[k + 1], v / 100 - k), m = Math.round(hr % 24 * 12) * 5 % 1440, tx = ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2);
-      if (clock.textContent !== tx) clock.textContent = tx;
-      box.classList.toggle('tue', hr >= 24);
-      dusk.style.opacity = seg(v, 35, 100); night.style.opacity = seg(v, 100, 165); dawn.style.opacity = seg(v, 222, 292); st.style.opacity = seg(v, 105, 170) * (1 - seg(v, 225, 285));
-      var small = phone(), a = v < 170 ? clamp(v / 118, 0, 1.3) : -clamp((300 - v) / 70, 0, 1.3), wide = small ? W : mid * 2;
-      sun.style.transform = 'translate(' + wide * (a < 0 ? 0.13 : 0.86 + a * 0.05) + 'px,' + H * (a < 0 ? 0.52 - a * 0.42 : (small ? 0.24 : 0.20) + a * 0.62) + 'px)' + (small ? ' scale(.6)' : '');
-      var b = clamp((v - 120) / 140, 0, 1); moon.style.opacity = seg(v, 118, 150) * (1 - seg(v, 235, 262));
-      moon.style.transform = 'translate(' + wide * (0.70 + b * 0.20) + 'px,' + H * (0.30 - Math.sin(b * Math.PI) * 0.12) + 'px) rotate(-20deg)';
-      if (from) Dog.mood('day', v > 138 && v < 262 ? 'nap' : 'idle');
+      if (!pin) return;
+      var p = clamp(-walk.getBoundingClientRect().top / window.innerHeight, 0, LAST), n = 0;
+      while (n < 4 && p >= FROM[n + 1]) n++;
+      // Monday starts when the visitor gets there, so the first line is seen being written.
+      if (at < 0 && !n && walk.getBoundingClientRect().top > window.innerHeight * 0.3) days[0].classList.add('now'); else if (n !== at) enter(n);
+      var h = hour(p) % 24;
+      dusk.style.opacity = seg(h, 15.5, 18) * (1 - seg(h, 19, 20.5)); night.style.opacity = h < 12 ? 1 - seg(h, 4.5, 7) : seg(h, 18.5, 20.5); dawn.style.opacity = seg(h, 3.5, 6) * (1 - seg(h, 6.5, 9));
+      st.style.opacity = h < 12 ? 1 - seg(h, 4, 6) : seg(h, 19, 21);
+      var d = (h - 6) / 12.6, m = (h > 12 ? h - 19.5 : h + 4.5) / 9.5;
+      sun.style.transform = 'translate(' + W * (0.54 + d * 0.42) + 'px,' + H * (0.92 - Math.sin(clamp(d, -0.1, 1.1) * Math.PI) * 0.80) + 'px)';
+      moon.style.transform = 'translate(' + W * (0.1 + m * 0.85) + 'px,' + H * (0.8 - Math.sin(clamp(m, -0.1, 1.1) * Math.PI) * 0.68) + 'px) rotate(-20deg)';
       G.clearRect(0, 0, W, H); G.globalCompositeOperation = 'lighter';
-      var tidy = seg(v, 140, 215), cy = peak - dogW * 0.45, R = dogW * 0.72;
-      L.forEach(function (l, i) {
-        // Talk: lights circle Maru. Session end: they settle on the slope. Overnight: doubles join the ones that stay.
-        var f = ease(clamp(v / 100 * 1.6 - 0.25 - l.dl * 0.35, 0, 1)), an = l.a + (calm ? 0 : now / 9000);
-        var x = mix(mid + Math.cos(an) * R * l.rad * 1.3, l.h.x, f), y = mix(cy + Math.sin(an) * R * l.rad * 0.62, peak + l.h.y, f), lit = 0.95, size = mix(17, 8 + l.h.d * 17, f);
-        if (l.keep) size *= 1 + tidy * 0.45; else { x = mix(x, l.to.x, tidy); y = mix(y, peak + l.to.y, tidy); lit *= 1 - seg(v, 185, 222); }
-        dot(G, l, x, y, size * (small ? 0.7 : 1), lit * (0.8 + 0.2 * Math.sin(now / 800 + l.ph)));
-      });
+      L.forEach(function (l) { var on = lines[l.day].classList.contains('on') ? 1 : 0; l.lit += (on - l.lit) * 0.05; dot(G, l, l.x, l.y, l.s, l.lit * (0.75 + 0.2 * Math.sin(now / 800 + l.ph))); });
       G.globalAlpha = 1; G.globalCompositeOperation = 'source-over';
     }
-    return { sec: box, build: build, draw: draw };
-  })();
-
-  /* ---------- three sessions finish one after another, once ---------- */
-  (function () {
-    var rows = $$('.reps li'), kids = $$('.kid'), all = rows.concat($('.sum'));
-    function fin(i) { all[i].classList.add('fin'); if (kids[i]) kids[i].classList.add('fin'); }
-    if (calm || !window.IntersectionObserver) return all.forEach(function (e, i) { fin(i); });
-    var io = new IntersectionObserver(function (e) { if (!e[0].isIntersecting) return; io.disconnect(); [900, 1900, 2700, 3300].forEach(function (ms, i) { setTimeout(function () { fin(i); }, ms); }); }, { threshold: 0.5 });
-    io.observe($('.mac'));
+    return { sec: walk, build: build, draw: draw };
   })();
 
   /* ---------- the end: morning over the same ridge ---------- */
@@ -444,15 +340,15 @@
   })();
 
   /* ---------- one clock ---------- */
-  var scenes = [Story, Play, End], wide = 0, tall = 0;
-  function build() { wide = root.clientWidth; tall = window.innerHeight; scenes.forEach(function (x) { if (x.build) x.build(); }); if (calm) Story.draw(0, true); }
+  var scenes = [Story, Week, End], wide = 0, tall = 0;
+  function build() { wide = root.clientWidth; tall = window.innerHeight; scenes.forEach(function (x) { if (x.build) x.build(); }); }
   // A phone's address bar changes the height while scrolling: rebuild only when the width changes, or on a real resize.
   var later = 0;
   window.addEventListener('resize', function () { if (root.clientWidth === wide && (wide < 860 || window.innerHeight === tall)) return; clearTimeout(later); later = setTimeout(build, 120); });
   function inView(el) { var r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }
   function frame(now) {
     requestAnimationFrame(frame);
-    scenes.forEach(function (x) { if (x.draw && inView(x.sec) && !(calm && x === Story)) x.draw(now); });
+    scenes.forEach(function (x) { if (x.draw && inView(x.sec) && !calm) x.draw(now); });
     Dog.draw(now);
   }
   build();

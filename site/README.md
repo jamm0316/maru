@@ -19,13 +19,16 @@ For a new release build, run `site/set-release.sh <path to dmg> <version>` from 
 
 `index.html` holds the structure, `copy.js` every string (Korean and English), `main.js` the scenes.
 
-- The first scene is one night on a ridge ("maru" is also Korean for a ridge). Scrolling gathers the lights into conversations, puts them out one by one, and settles them around Maru.
-- "Spend a day with Maru" (`#try`) is played by the visitor: a choice on Monday, the night, a new conversation on Tuesday, a question, the draft. Every line is written in advance and takes no typed input. In `index.html`, `data-s` names the moments a line is on screen and `data-if` the choice it belongs to; `main.js` only moves between moments. Nothing is stored or sent.
+- The page speaks to one person: someone who runs several things with Claude and loses track of what got done, what was decided and what's left. It leads with what they get, not with features. The principles behind it are in the team knowledge database in Notion (marketing).
+- The first screen shows one plain request and the finished answer: the week on a sheet.
+- "Your first week" (`#week`) shows how that sheet comes about. On a wide screen it is one pinned scene (`.pin`, set by `main.js`): scrolling moves the sky from Monday to Friday, each day adds a line to the sheet (`.sheet.grow`), and on Friday the same sheet moves into the chat as the answer (its place is held by `.sheet.slot`). On phones, windows under 1100 by 640 and with reduced motion the days stand one under the other.
+- The shop, the person and the data are made up, and the page says so.
+- What the page may promise: things get written down from chats held in Maru, and they can be missed. Never "everything", "always", "only Maru", a number of hours saved, or a weekly report that arrives by itself.
 - Do not show Maru being corrected or told the same thing twice. The point of the page is that you don't have to.
+- The page never asks for a terminal, as in the app. The one-line install lives in the repository README.
 - On a phone the download buttons send the page's address to the visitor's Mac, because a phone cannot open the dmg.
 - App pictures are HTML, not screenshots, so both languages stay sharp.
-- With reduced motion on, the first scene becomes one still picture with its lines below.
-- The violet, navy and rose light belongs to the sky only. Orange (`--attn`) means "waiting for you" and nothing else.
+- The violet, navy, blue and rose light belongs to the sky only. Orange (`--attn`) means "waiting for you" and nothing else.
 
 ## Font
 
