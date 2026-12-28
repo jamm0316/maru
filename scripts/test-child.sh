@@ -774,6 +774,9 @@ mkrep "$((NOW-1000))" "$CH" t/alpha MyProj 0 "$(printf '조사를 마쳤다.\n\n
 out=$(cr)
 checkall "선택지 보고에 질문 표지(질문·선택지·maru tell 대상)" has "$out" "(앱 표지) 이 보고는 사용자에게 고르라고 묻는 질문으로 끝난다" '&&' has "$out" "«차단을 그대로 둘까요?»" '&&' has "$out" "«기존 정책대로 차단해» / «차단하지 마»" '&&' has "$out" "maru tell $CH"
 reset_rp
+mkrep "$((NOW-950))" "$CH" t/alpha MyProj 0 "$(printf '```maru-surface\nchoice: 배포할까요?\n- 금요일에만 배포하는 규칙(D-4)대로 기다려 | 이틀 늦어진다 | 알파 설계 문서 D-4\n- 지금 배포해\n```\n')"
+out=$(cr); check "선택지의 설명·출처를 질문 표지에 함께 넘긴다" has "$out" "«금요일에만 배포하는 규칙(D-4)대로 기다려» (설명: «이틀 늦어진다», 출처: «알파 설계 문서 D-4») / «지금 배포해»"
+reset_rp
 mkrep "$((NOW-900))" "$CH" t/alpha MyProj 0 "$(printf '```maru-surface\nchoice: 지울까요?\n- rm -rf ~/x 로 지워\n- 두기\n```\n')"
 out=$(cr); check "명령처럼 보이는 선택지가 섞이면 질문 표지 없음" hasnt "$out" "고르라고 묻는 질문"
 reset_rp

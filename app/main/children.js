@@ -798,7 +798,7 @@ async function kidAsks(parentId) {
     if (!r || r.answered || !r.surf || asked.includes(r.name) || now - r.at > KID_ASK_TTL_MS || Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) > r.at) continue; // 보고 뒤에 그 세션에 무엇이든 입력했으면(직접 답함 포함) 지난 질문
     if (w.term && tellPathOf(w).path === 'wait') continue;
     const q = L.kidAskOf(r.surf); if (!q) continue;
-    out.push({ id: r.name, ws: w.id, title: w.title, q: q.q, opts: q.opts, at: r.at });
+    out.push({ id: r.name, ws: w.id, title: w.title, q: q.q, opts: q.opts, ...(q.notes ? { notes: q.notes } : {}), at: r.at });
   }
   const old = kidOpen.get(parentId) || []; const sid = ST.talkSid(wsOf(parentId), true);
   const seen = out.filter((x) => !x.kind).map((x) => ({ ...x, sid: (old.find((y) => y.id === x.id) || {}).sid || sid })); // sid: 그 질문이 처음 보인 마루 대화(/clear 뒤의 새 대화에 옛 질문의 줄을 두지 않는다)

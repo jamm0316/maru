@@ -334,7 +334,7 @@
       w.append(readTable(p)); if (p.cut === true) w.append(el('p', 'read-note', T('read.cut'))); box.append(w); // 1부의 표 그리기 함수를 다시 쓴다
     } else if (p.t === 'choice') {
       const w = el('div', 'read-surf-ch'); w.append(el('p', 'read-surf-q', String(p.q)));
-      const o = el('div', 'read-surf-opts' + (Lib.surfChoiceRow(p.options) ? ' row' : '')); for (const s of Array.isArray(p.options) ? p.options : []) if (typeof s === 'string' && s) o.append(readSurfBtn(s, 'opt', last));
+      const o = el('div', 'read-surf-opts' + (!Array.isArray(p.notes) && Lib.surfChoiceRow(p.options) ? ' row' : '')); (Array.isArray(p.options) ? p.options : []).forEach((s, i) => { if (typeof s === 'string' && s) o.append(readSurfBtn(s, 'opt', last, Lib.surfOptNote(p.notes, i))); });
       w.append(o); box.append(w);
     } else if (p.t === 'project') {
       readSurfProject(box, p, last, ctx);

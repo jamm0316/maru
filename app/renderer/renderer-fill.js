@@ -28,10 +28,16 @@
     readTa.focus(); const n = readTa.value.length; try { readTa.setSelectionRange(n, n); } catch (x) { /* 무시 */ }
     window.maru.readMark('fill');
   }
-  function readSurfBtn(text, cls, last) {
+  function readOptText(text, note) { // 선택지 글과, 있으면 그 아래 설명·출처(R16). 설명과 출처는 보이기만 한다
+    const w = el('span', 'read-sb-t', text); if (!note) return w;
+    if (note.desc) w.append(el('span', 'read-opt-d', note.desc));
+    if (note.src) w.append(el('span', 'read-opt-s', T('read.surf.optsrc', { src: note.src })));
+    return w;
+  }
+  function readSurfBtn(text, cls, last, note) {
     const b = el('button', 'read-sb ' + cls); b.type = 'button';
     b.dataset.last = last ? '1' : '0'; b.disabled = true; // 켜짐 여부는 readSurfRefresh 가 맞춘다
-    if (cls === 'opt') b.append(el('span', 'read-sb-t', text), surfSvgIcon(SURF_FILL_D)); else b.textContent = text; // 선택지: 오른쪽 끝에 "입력창에 채움" 아이콘
+    if (cls === 'opt') b.append(readOptText(text, note), surfSvgIcon(SURF_FILL_D)); else b.textContent = text; // 선택지: 오른쪽 끝에 "입력창에 채움" 아이콘
     b.addEventListener('click', () => readSurfFill(b, text));
     return b;
   }

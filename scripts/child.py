@@ -534,11 +534,13 @@ def last_surface_block(text):
 
 CHOICE_MIN, CHOICE_MAX, CHOICE_OPT_MAX, CHOICE_Q_MAX, CHOICE_SURF_MAX = 2, 5, 120, 300, 2500
 CHOICE_OPT_RE = re.compile(r"^[ \t]*[-*][ \t]+(.*)$")   # 앱의 SURF_OPT_RE 와 같다
+CHOICE_CELL_RE = re.compile(r"(?<!\\)\|")   # 앱의 surfCells 와 같다: 선택지 | 설명 | 출처, 글자 | 는 \|
+CHOICE_DESC_MAX, CHOICE_SRC_MAX = 300, 200
 CHOICE_CMD_RE = re.compile(r"^[!/#]")   # 앱의 SURF_CMD_RE 와 같다: 슬래시 명령·셸 실행·주석처럼 보낼 수 있는 글
 
 
 def report_choice(text):
-    """보고의 마지막 maru-surface 블록에서 선택지 질문 (질문, [선택지]) 을 뽑는다. 없거나 모양이 틀리면 None.
+    """보고의 마지막 maru-surface 블록에서 선택지 질문 (질문, [선택지]) 을 뽑는다(설명·출처 칸이 있으면 셋째로 [(설명, 출처)]). 없거나 모양이 틀리면 None.
     앱의 surfaceParse·kidAskOf 와 같은 뜻: choice 줄 뒤(빈 줄 하나 허용)의 「- 」·「* 」 줄들이 선택지(2~5개, 120자 이하). 단추가 되는 첫 묶음만 본다.
     정리하면 바뀌거나, 명령처럼 보이거나(맨 앞 ! / #, 도구 명령), 비밀값이 섞인 선택지가 하나라도 있으면 그 묶음을 버린다. 질문에 비밀값이 있으면 질문을 비운다."""
     surf = last_surface_block(text) if isinstance(text, str) else ""
@@ -551,21 +553,27 @@ def report_choice(text):
         m = re.match(r"^\s*choice:\s*(.*)$", lines[i]); i += 1
         if not m: continue
         if i + 1 < len(lines) and not lines[i].strip() and CHOICE_OPT_RE.match(lines[i + 1]): i += 1
-        opts = []
-        while i < len(lines) and CHOICE_OPT_RE.match(lines[i]): opts.append(CHOICE_OPT_RE.match(lines[i]).group(1).strip()); i += 1
+        opts, notes = [], []
+        while i < len(lines) and CHOICE_OPT_RE.match(lines[i]):
+            c = [x.replace("\\|", "|").strip() for x in CHOICE_CELL_RE.split(CHOICE_OPT_RE.match(lines[i]).group(1))] + ["", ""]; i += 1
+            opts.append(c[0]); notes.append(tuple("" if secret(x) else x for x in c[1:3]))
         if not (CHOICE_MIN <= len(opts) <= CHOICE_MAX) or any(bad(o) for o in opts): continue
         q = m.group(1).strip()
-        return ("" if secret(q) else q[:CHOICE_Q_MAX], opts)
+        return ("" if secret(q) else q[:CHOICE_Q_MAX], opts, notes)
     return None
 
 
 def choice_note(ch, frm):
-    """report_choice 결과로 총괄에게 붙일 앱 표지 줄. 질문·선택지의 « » 는 ‹ › 로 바꿔 경계를 위조하지 못하게 한다."""
+    """report_choice 결과로 총괄에게 붙일 앱 표지 줄. 질문·선택지·설명·출처의 « » 는 ‹ › 로 바꿔 경계를 위조하지 못하게 한다."""
     g = lambda x, n: " ".join(neutralize_report(x, n).split()).replace("«", "‹").replace("»", "›")
     cq = g(ch[0], CHOICE_Q_MAX) or T("(질문 글 가림)", "(question text redacted)")
-    co = " / ".join("«%s»" % g(o, CHOICE_OPT_MAX) for o in ch[1])
-    return T("(앱 표지) 이 보고는 사용자에게 고르라고 묻는 질문으로 끝난다: «%s» 선택지: %s. 이번 답 끝에서 이 질문을 마루의 choice 로 같은 선택지와 함께 묻는다. 결정된 것처럼 바꿔 쓰거나 대신 고르지 않는다. 사용자가 고르면 그 글을 maru tell %s 로 그 세션에 보낸다." % (cq, co, frm),
-             "(app note) This report ends with a question for the user: «%s» options: %s. End this reply by asking the same question as Maru's choice with the same options. Do not restate it as decided or choose for the user. When the user picks, send that text to the session with maru tell %s." % (cq, co, frm))
+    def opt(o, n):
+        ex = [T("설명: ", "why: ") + "«%s»" % g(n[0], CHOICE_DESC_MAX)] if n[0] else []
+        if n[1]: ex.append(T("출처: ", "source: ") + "«%s»" % g(n[1], CHOICE_SRC_MAX))
+        return "«%s»" % g(o, CHOICE_OPT_MAX) + (" (%s)" % ", ".join(ex) if ex else "")
+    co = " / ".join(opt(o, n) for o, n in zip(ch[1], ch[2]))
+    return T("(앱 표지) 이 보고는 사용자에게 고르라고 묻는 질문으로 끝난다: «%s» 선택지: %s. 이번 답 끝에서 이 질문을 마루의 choice 로 같은 선택지(설명·출처가 있으면 그대로)와 함께 묻는다. 결정된 것처럼 바꿔 쓰거나 대신 고르지 않는다. 사용자가 고르면 그 글을 maru tell %s 로 그 세션에 보낸다." % (cq, co, frm),
+             "(app note) This report ends with a question for the user: «%s» options: %s. End this reply by asking the same question as Maru's choice with the same options (keep each why and source if given). Do not restate it as decided or choose for the user. When the user picks, send that text to the session with maru tell %s." % (cq, co, frm))
 
 
 def answer_mac(key_hex, frm, at, q, a):

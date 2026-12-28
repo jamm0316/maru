@@ -134,6 +134,8 @@ canvas.dogc{image-rendering:pixelated;display:block}
 .sf-note.warn{color:var(--need)}
 .sf-next{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
 .sf-chip{font-size:14px;padding:8px 14px;border-radius:999px;background:var(--fill2);color:var(--ink);text-align:left;line-height:1.35}
+.sf-chip.noted{width:100%;border-radius:14px;padding:10px 14px}
+.sf-optd,.sf-opts{display:block;font-size:13px;line-height:1.45;margin-top:3px;color:var(--mute)}
 .codef{display:flex;flex-direction:column;align-items:stretch;gap:12px;width:100%;margin-top:8px}
 .codef input{text-align:center;letter-spacing:.2em;text-transform:uppercase;font-size:20px}
 .codef input::placeholder{letter-spacing:0;text-transform:none;font-size:16px}
