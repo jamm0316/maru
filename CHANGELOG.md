@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- Maru now looks up memories for the first message after a break. Before, it fell back to plain word search when it had been idle for 15 minutes.
+- Maru no longer repeats lines from project instructions it has already read as if they were memories.
+
 ## [1.11.1] - 2026-12-27
 
 ### Added

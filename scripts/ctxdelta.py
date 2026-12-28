@@ -377,7 +377,8 @@ def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, use
     if room < 300: return "", [], [], []
     seen = set(seen_keys)
     st = os.path.join(data, "state") if data else ""
-    res = [r for r in recall.recall(mem, data, prompt, prev, tag, keys, decs, cwd, ctx=ctx) if ckey(r["doc"].get("scope"), r["doc"].get("desc", "")) not in seen]
+    root = os.environ.get("CLAUDE_PROJECT_DIR", "")   # 대화를 연 폴더(Claude Code 가 훅에 준다)
+    res = [r for r in recall.recall(mem, data, prompt, prev, tag, keys, decs, cwd, ctx=ctx, root=root) if ckey(r["doc"].get("scope"), r["doc"].get("desc", "")) not in seen]
     left = []
     try:   # 기억은 작은 모델이 옆에서 찾아 도구를 쓸 때 넣는다(S17). 맡기지 못했으면 낱말 검색 결과 그대로
         import mempick
@@ -385,7 +386,7 @@ def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, use
             left = [x for x in mempick.take(st, sid) if x["i"] not in shown and x["k"] not in seen][:2]   # 앞 글에서 찾았지만 답이 먼저 끝나 넣지 못한 것
             mempick.drop(st, sid)
             if left: mempick.note(st, "next", len(left))
-            if late_ok() and mempick.start(st, sid, prompt, prev, ctx, {"mem": mem, "data": data, "mroom": os.environ.get("MARU_ROOM", ""), "lang": lang, "tag": tag, "keys": list(keys), "cwd": cwd, "seen": list(seen | {x["k"] for x in left}), "shown": list(shown) + [x["i"] for x in left], "room": room - 120}):
+            if late_ok() and mempick.start(st, sid, prompt, prev, ctx, {"mem": mem, "data": data, "mroom": os.environ.get("MARU_ROOM", ""), "lang": lang, "tag": tag, "keys": list(keys), "cwd": cwd, "root": root, "seen": list(seen | {x["k"] for x in left}), "shown": list(shown) + [x["i"] for x in left], "room": room - 120}):
                 res = [r for r in res if r["doc"].get("kind") != "memory" or r.get("ident")]   # 티켓 번호·파일 이름으로 찾은 기억은 정확하므로 바로 넣는다
     except Exception:
         pass

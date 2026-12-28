@@ -4,6 +4,7 @@
 """작은 모델이 세션 옆에서 이번 턴에 필요한 기억을 찾는다(docs/specs/memory-search.md S17).
 
   warm <state> <자리>  다음 글을 기다리는 작은 모델 프로그램을 미리 띄워 둔다(턴이 끝날 때 훅이 떼어 내 부른다).
+  boot <state>         표준입력의 요청을 첫 일로 하는 지킴이를 띄운다(쉬는 동안 지킴이가 끝난 뒤의 첫 글. start() 가 부른다).
 start() 는 글이 온 훅(ctxdelta)이 부른다. 띄워 둔 자리에 일을 맡기고 바로 돌아온다. 맡기지 못하면 False 이고, 부른 쪽은 낱말 검색 결과를 그대로 쓴다.
 지킴이(warm)는 같은 모델 프로그램에 두 번 묻는다: (1) 기억이 필요한 글인가와 키워드, (2) 그 키워드로 찾은 후보 20개에서 고르기.
 결과는 <state>/pick/late/<세션>.json 에 두고, 도구 훅(talk-log.sh pre → ctxdelta.late_hook)이나 다음 글의 훅이 take() 로 한 번만 가져간다.
@@ -14,9 +15,11 @@ import json
 import os
 import re
 import select
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 # @MX:ANCHOR [mem-pick] 작은 모델 고르기: 미리 띄우기와 시간 제한
@@ -29,6 +32,7 @@ KEEP = 600          # 답이 먼저 끝나 넣지 못한 기억을 다음 글에
 PICKS = 3           # 한 번에 고르는 기억 수. 149개 실측에서 4개까지 넣어도 꼭 필요한 기억은 1개만 더 찾고 필요 없는 것이 44개 늘었다
 IDLE = 900          # 띄워 둔 프로그램이 글 없이 사는 시간(초)
 SLOTS = 3           # 미리 띄워 두는 자리 수. 모든 세션이 나눠 쓴다(세션 수와 상관없이 메모리는 자리 수 몫). 고르기는 대화를 기억하지 않는다
+COLD_OFF = 600      # 글과 함께 띄운 프로그램이 답을 못 냈으면(로그아웃 등) 이 초 동안은 그렇게 띄우지 않고 낱말 검색을 쓴다
 READY = 2.0         # 프로그램을 띄운 뒤 이 초가 지나야 「다 떠서 기다리는 자리」로 본다(뜨는 데 약 1.3초)
 ANSWER = 20         # 한 번 묻고 답을 기다리는 가장 긴 시간(초)
 DAY_MAX = 600       # 하루에 부르는 횟수 상한
@@ -83,8 +87,7 @@ def _claim(d):
         ready = float(os.environ.get("MARU_PICK_READY", READY))
     except ValueError:
         ready = READY
-    n = slots()
-    for i in range(1 if (n > 1 and is_child()) else 0, n):   # 자리 0 은 사용자가 직접 쓰는 세션 몫. 하위 세션이 한꺼번에 돌아도 사용자 글은 자리를 얻는다
+    for i in _mine():
         name = "pool-%d" % i
         at = os.path.join(d, name + ".at")
         try:
@@ -94,6 +97,77 @@ def _claim(d):
         except OSError:
             continue
     return None
+
+
+def _mine():
+    """이 세션이 쓸 수 있는 자리 번호. 자리 0 은 사용자가 직접 쓰는 세션 몫. 하위 세션이 한꺼번에 돌아도 사용자 글은 자리를 얻는다."""
+    n = slots()
+    return range(1 if (n > 1 and is_child()) else 0, n)
+
+
+def _hold(d, i):
+    """자리의 잠금을 쥔 파일. 다른 지킴이가 쥐고 있으면 None."""
+    f = open(os.path.join(d, "pool-%d.lock" % i), "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError:
+        f.close()
+        return None
+
+
+def _dead(d):
+    """지킴이가 없는 자리가 있고 모델 프로그램을 띄울 수 있으면 True."""
+    if not (os.environ.get("MARU_PICK_FAKE") or shutil.which("claude")): return False
+    try:
+        if time.time() - os.path.getmtime(os.path.join(d, "cold.bad")) < COLD_OFF: return False
+    except OSError:
+        pass
+    try:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        for i in _mine():
+            f = _hold(d, i)
+            if f:
+                f.close()
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def _boot(state, req):
+    """지킴이를 띄우고 요청을 표준입력(이름 없는 임시 파일)으로 준다. 기다리지 않는다. 훅이 끝나도 살아 있게 떼어 낸다."""
+    env = {k: v for k, v in os.environ.items() if k != "MARU_ROOM"}   # 자리는 모든 대화가 함께 쓴다. 이 대화의 프로젝트는 요청에 들어 있다
+    with tempfile.TemporaryFile() as f:
+        f.write(req)
+        f.seek(0)
+        subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "boot", state], stdin=f, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+
+
+def boot(state):
+    """표준입력의 요청을 첫 일로 삼아 비어 있는 자리의 지킴이가 된다. 그사이 자리가 다 찼으면 기다리는 표시를 지운다."""
+    req = json.loads(sys.stdin.buffer.read(MAX_REQ).decode("utf-8"))
+    try:
+        for i in _mine():
+            if warm(state, i, req): return
+        _stat(pdir(state), "busy", 0, 0)
+    except Exception:   # 모델 프로그램을 실행하지 못했다
+        _stat(pdir(state), "bad", 0, 0)
+        _cold_bad(pdir(state), True)
+    p = _late(state, req["sid"])
+    with _Lock(p):
+        if (_get(p) or {}).get("id") == req["id"]: os.unlink(p)
+
+
+def _cold_bad(d, bad):
+    """글과 함께 띄운 프로그램이 답을 못 냈다는 표지를 남기거나(bad), 답을 받았으면 지운다."""
+    p = os.path.join(d, "cold.bad")
+    try:
+        if bad:
+            with open(p, "w"): pass
+        elif os.path.lexists(p): os.unlink(p)
+    except OSError:
+        pass
 
 
 def enabled():
@@ -213,14 +287,15 @@ def start(state, sid, q, prev, ctx, job):
     req = (json.dumps({"id": nonce, "at": time.time(), "sid": sid, "q": (q or "")[:700], "prev": (prev or "")[:200], "ctx": (ctx or "")[-300:], "job": job}, ensure_ascii=False) + "\n").encode("utf-8")
     if len(req) > MAX_REQ: return False
     name = _claim(d)
-    if name is None:   # 빈 자리가 없다(다른 세션이 쓰는 중이거나 아직 뜨는 중)
+    cold = name is None and _dead(d)   # 쉬는 동안 지킴이가 끝난 자리가 있으면 지금 띄워 이 글을 첫 일로 준다
+    if name is None and not cold:   # 빈 자리가 없다(다른 세션이 쓰는 중이거나 아직 뜨는 중)
         if os.path.isdir(d): _stat(d, "busy", 0, 0)
         return False
     p = _late(state, sid)
     fd = None
     done = False
     try:
-        fd = os.open(os.path.join(d, name + ".fifo"), os.O_WRONLY | os.O_NONBLOCK)   # 지킴이가 없으면 ENXIO
+        if not cold: fd = os.open(os.path.join(d, name + ".fifo"), os.O_WRONLY | os.O_NONBLOCK)   # 지킴이가 없으면 ENXIO
         try:
             limit = int(os.environ.get("MARU_PICK_DAY_MAX", DAY_MAX))
         except ValueError:
@@ -228,6 +303,10 @@ def start(state, sid, q, prev, ctx, job):
         if not _count(d, limit): return False
         os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
         with _Lock(p): _put(p, {"id": nonce, "at": time.time(), "st": "wait"})
+        if cold:
+            _boot(state, req)
+            done = True
+            return True
         t0 = time.monotonic()
         view = memoryview(req)
         while view:   # 파이프가 차면 지킴이가 읽을 때까지 조금씩 쓴다. 한도를 넘기면 그만둔다(잘린 줄은 지킴이가 버린다)
@@ -377,7 +456,7 @@ def _find(proc, req, state):
     if not kw: return "none", []
     # 이 풀은 모든 대화가 함께 쓴다: 글마다 그 대화의 프로젝트를 정했다가 푼다(project-memory R1·R7)
     os.environ["MARU_ROOM"] = str(j.get("mroom") or "")
-    try: recall.recall(j["mem"], j["data"], " , ".join(kw), "", j.get("tag"), j.get("keys") or [], {}, j.get("cwd") or "", use_vec=False)
+    try: recall.recall(j["mem"], j["data"], " , ".join(kw), "", j.get("tag"), j.get("keys") or [], {}, j.get("cwd") or "", use_vec=False, root=str(j.get("root") or ""))
     finally: os.environ.pop("MARU_ROOM", None)
     seen, shown = set(j.get("seen") or []), set(j.get("shown") or [])
     cands = [r for r in recall.pick_cands() if r["doc"]["id"] not in shown and ctxdelta.ckey(r["doc"].get("scope"), r["doc"].get("desc", "")) not in seen]
@@ -409,16 +488,14 @@ def _kill(proc):
         pass
 
 
-def warm(state, slot):
-    if not (enabled() and str(slot).isdigit() and int(slot) < slots()): return 0
+def warm(state, slot, first=None):
+    """자리 하나의 지킴이. first 가 있으면 그 요청부터 한다. 이미 지킴이가 있으면 False."""
+    if not (enabled() and str(slot).isdigit() and int(slot) < slots()): return False
     sid = "pool-%d" % int(slot)
     d = pdir(state)
     os.makedirs(d, mode=0o700, exist_ok=True)
-    lock = open(os.path.join(d, sid + ".lock"), "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)   # 자리마다 지킴이 하나. 이미 떠 있으면 바로 끝난다
-    except OSError:
-        return 0
+    lock = _hold(d, int(slot))   # 자리마다 지킴이 하나. 이미 떠 있으면 바로 끝난다. 끝날 때까지 쥐고 있는다
+    if lock is None: return False
     fifo = os.path.join(d, sid + ".fifo")
     def _stop(_n, _f): raise SystemExit(0)   # 끝내라는 신호에도 모델 프로그램과 FIFO 를 치우고 끝난다
     for sg in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT): signal.signal(sg, _stop)
@@ -444,8 +521,12 @@ def warm(state, slot):
                 pass
             for p in (at, at + ".claim"):
                 if os.path.lexists(p): os.unlink(p)
-            with open(at, "w"): pass   # 이 파일의 시각에서 READY 초가 지나면 묻는 쪽이 찜할 수 있다
-            req, buf = _read_req(rfd, buf, idle, proc, at)
+            cold = first is not None
+            if cold:   # 프로그램이 뜨는 중이어도 표준입력에 쌓였다가 읽힌다
+                req, first = first, None
+            else:
+                with open(at, "w"): pass   # 이 파일의 시각에서 READY 초가 지나면 묻는 쪽이 찜할 수 있다
+                req, buf = _read_req(rfd, buf, idle, proc, at)
             if req is None: break
             t0 = time.monotonic()
             try:
@@ -453,6 +534,7 @@ def warm(state, slot):
             except Exception:
                 how, items = "bad", []
             _kill(proc)
+            if cold or how != "bad": _cold_bad(d, how == "bad")
             _stat(d, how, int((time.monotonic() - t0) * 1000), len(items))
             p = _late(state, req["sid"])
             try:
@@ -479,12 +561,14 @@ def warm(state, slot):
                 if now - os.path.getmtime(os.path.join(late, n)) > KEEP: os.unlink(os.path.join(late, n))
         except OSError:
             pass
-    return 0
+        lock.close()
+    return True
 
 
 if __name__ == "__main__":
     try:
         if len(sys.argv) == 4 and sys.argv[1] == "warm": warm(sys.argv[2], sys.argv[3])
+        elif len(sys.argv) == 3 and sys.argv[1] == "boot": boot(sys.argv[2])
     except BaseException:
         pass
     sys.exit(0)

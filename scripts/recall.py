@@ -662,7 +662,17 @@ def company_docs(today):
     return out
 
 
-def candidates(mem, data, tag, decs, cwd, today):
+def loaded_lines(root):
+    """대화를 연 폴더와 그 위 폴더의 CLAUDE.md 줄. Claude Code 가 대화를 시작할 때 이미 읽은 글이라 검색 자리를 주지 않는다."""
+    out, p = set(), os.path.realpath(root) if root and os.path.isabs(root) else ""
+    while p:
+        out |= {x.strip() for x in (read_raw(os.path.realpath(os.path.join(p, "CLAUDE.md")), 65536) or "").split("\n")}
+        up = os.path.dirname(p)
+        p = up if up != p else ""
+    return out
+
+
+def candidates(mem, data, tag, decs, cwd, today, root=""):
     import rooms
     room = rooms.current()   # 메모리를 따로 두는 프로젝트의 대화: 색인 캐시도 그 폴더 곁에 둔다
     cache = os.path.join(rooms.base_of(data, room) if room else os.path.join(data, "state"), "recall-cache.json") if data else ""
@@ -682,9 +692,10 @@ def candidates(mem, data, tag, decs, cwd, today):
         if data and not rooms.visible(data, k): continue
         docs += line_docs("decision", "결정", ls, "project:" + k, "설계 문서 " + k, "decision")
     if cwd:
+        known = loaded_lines(root)
         for nm in ("CLAUDE.md", "AGENTS.md"):
             raw = read_raw(os.path.join(cwd, nm), 65536)
-            if raw: docs += line_docs("repo", "저장소 지침", [neutralize_body(x) for x in raw.split("\n")[:600] if len(x.strip()) > 8], "global", nm, "")
+            if raw: docs += line_docs("repo", "저장소 지침", [neutralize_body(x) for x in raw.split("\n")[:600] if len(x.strip()) > 8 and x.strip() not in known], "global", nm, "")
     if marks:
         for d in docs:
             e = marks.get(content_key(d.get("scope"), d.get("desc", "")))
@@ -692,9 +703,9 @@ def candidates(mem, data, tag, decs, cwd, today):
     return docs
 
 
-def recall(mem, data, prompt, prev_prompt="", tag=None, keys=(), decs=None, cwd="", today=None, use_vec=True, ctx=""):
+def recall(mem, data, prompt, prev_prompt="", tag=None, keys=(), decs=None, cwd="", today=None, use_vec=True, ctx="", root=""):
     today = today or datetime.date.today()
-    docs = candidates(mem, data, tag, decs, cwd, today)
+    docs = candidates(mem, data, tag, decs, cwd, today, root)
     sims, hp = vec_sims(data, prompt, prev_prompt, docs, ctx) if use_vec and not os.environ.get("MARU_ROOM") else (None, None)   # 의미 검색 색인은 전체 메모리의 것이다
     return search(docs, prompt, prev_prompt, tag, list(keys), today, sims, hp, ctx)
 
