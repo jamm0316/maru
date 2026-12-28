@@ -15,7 +15,7 @@ import hashlib, hmac, json, os, re, secrets, stat, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
-from textclean import (strip_bad, has_bad, is_bad, defang_angle, valid_tag, valid_slug, read_projects_checked, load_state,
+from textclean import (clean_title, strip_bad, has_bad, is_bad, defang_angle, valid_tag, valid_slug, read_projects_checked, load_state,
                        redact_secrets, tool_command_re, TAG_CHARS, SLUG_CHARS)
 
 APP_DATA = os.path.join(os.path.dirname(HERE), "data")
@@ -1041,6 +1041,65 @@ def cmd_ws_done(data, args):
     return 0
 
 
+def rename_mac(key_hex, frm, kind, to, at, title):
+    """HMAC-SHA256(키, "5"·from·kind·to·at·title 을 \\n 으로 이은 UTF-8). 앱의 renameMac 과 같다."""
+    return hmac.new(bytes.fromhex(key_hex), "\n".join(["5", frm, kind, to, str(at), title]).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+# 앱이 openLog 에 적는 이름 바꾸기 거절 까닭(rename.md)
+RENAME_WHY_TEXT = {
+    "rename-target": ("이 마루나 이 마루의 하위 세션이 아닙니다", "it is not this Maru or one of its child sessions"),
+    "project-unknown": ("그 일감이 목록에 없습니다(maru project list 로 확인)", "no such project (see maru project list)"),
+    "title": ("쓸 수 없는 이름입니다", "the name cannot be used"),
+    "rename-save": ("이름을 저장하지 못했습니다", "the name could not be saved"),
+    "rate": ("잠깐 사이에 요청이 너무 많았습니다. 1분 뒤에 다시 해 보세요", "too many requests; try again in a minute"),
+}
+
+
+# @MX:ANCHOR [child-rename] 마루가 작업 공간(자기 자신·하위 세션)이나 일감·프로젝트의 이름을 바꿔 달라는 요청을 쓴다
+# @MX:SPEC docs/specs/rename.md
+def cmd_rename(kind, args):
+    ws = kind == "ws"; cmd = "maru ws rename" if ws else "maru project rename"
+    env = _maru_env()
+    if not env:
+        say_err(cmd + T(" 은 마루 세션에서만 쓸 수 있습니다.", " only works in the Maru session.")); return 3
+    sess, key, me = env
+    to = args[0] if args else ""
+    if ws and to == "me": to = me
+    if len(args) < 2 or not (WSID_RE if ws else KEY_RE).fullmatch(to):
+        say_err(T("사용법: maru ws rename <하위 세션 id | me> <새 이름>  (me 는 이 대화, id 는 maru ws list 로 확인)", "Usage: maru ws rename <child session id | me> <new name>  (me is this conversation; see maru ws list for ids)") if ws
+                else T("사용법: maru project rename <태그/슬러그> <새 이름>  (maru project list 로 확인)", "Usage: maru project rename <tag/slug> <new name>  (see maru project list)")); return 2
+    raw = " ".join(" ".join(args[1:]).split())
+    if len(raw) > TITLE_MAX:
+        say_err(T("거부: 이름이 %d자를 넘습니다(%d자)." % (TITLE_MAX, len(raw)), "Rejected: the name is longer than %d characters (%d)." % (TITLE_MAX, len(raw)))); return 2
+    title = "" if has_bad(raw) else raw if ws else clean_title(raw)
+    if not title or title != raw:
+        say_err(T("거부: 쓸 수 없는 이름입니다. ", "Rejected: that name cannot be used. ") + ("" if ws else T("한글·영문·숫자·공백과 . , - _ / ( ) : · + # & 만 됩니다.", "Only Korean, letters, digits, spaces and . , - _ / ( ) : · + # & are allowed."))); return 2
+    if ws:
+        items = _ws_items()
+        if items is None:
+            say_err(T("거부: 작업 공간 목록을 읽지 못해 대상을 확인할 수 없습니다.", "Rejected: could not read the workspace list to confirm the target.")); return 2
+        if to != me and not [e for e in items if e.get("id") == to and e.get("parentId") == me]:
+            say_err(T("거부: 이 마루의 하위 세션 중에 그 id 가 없습니다. maru ws list 로 확인하세요.", "Rejected: no child session of this Maru has that id. Check maru ws list.")); return 2
+    now_ms = int(time.time() * 1000)
+    if not _write_request({"v": 5, "from": sess, "kind": kind, "to": to, "title": title, "at": now_ms, "mac": rename_mac(key, sess, kind, to, now_ms, title)}):
+        say_err(T("실패: 요청 파일을 쓰지 못했습니다.", "Failed: could not write the request file.")); return 2
+    end = time.monotonic() + 4.0
+    while True:
+        x = _open_entry(me, now_ms)
+        if x or time.monotonic() >= end: break
+        time.sleep(0.2)
+    r = x.get("r") if x else None
+    if r == "renamed":
+        if ws:   # 이미 쓰는 제목이면 앱이 뒤에 번호를 붙인다: 실제로 붙은 이름을 알린다
+            title = next((strip_bad(str(e.get("title") or "")) for e in _ws_items() or [] if e.get("id") == to), "") or title
+        print(T("이름을 바꿨습니다: ", "Renamed: ") + "%s (%s)" % (title, to)); return 0
+    if r == "refused":
+        t = RENAME_WHY_TEXT.get(x.get("why")) or OPEN_WHY_TEXT.get(x.get("why"))
+        say_err(T("이름을 바꾸지 못했습니다: ", "NOT renamed: ") + (T(t[0], t[1]) if t else T("앱이 거절했습니다", "the app refused it"))); return 4
+    say_err(T("요청을 보냈지만 앱의 답이 아직 없습니다. 바뀌었다고 말하지 말고 maru ws list 나 maru project list 로 확인하세요.", "Request sent, but the app has not answered yet. Do not say it was renamed; check maru ws list or maru project list.")); return 4
+
+
 # @MX:ANCHOR [child-done-self] 하위 세션이 자기 자신을 완료로 옮겨 달라는 요청을 쓴다(턴이 끝나면 앱이 옮기고 세션을 닫는다, child R32)
 # @MX:SPEC docs/specs/child-sessions.md
 def cmd_done_self(data, args):
@@ -1343,6 +1402,7 @@ def main():
     if sub == "tell": return cmd_tell(data, rest)
     if sub == "ws-list": return cmd_ws_list(data, rest)
     if sub == "ws-done": return cmd_ws_done(data, rest)
+    if sub in ("ws-rename", "project-rename"): return cmd_rename(sub[:-7], rest)
     if sub == "done": return cmd_done_self(data, rest)
     if sub == "ws-report": return cmd_ws_report(data, rest)
     if sub == "take-prompt": return cmd_take_prompt(data, rest)

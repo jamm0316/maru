@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+- Ask Maru to rename something and it does it: a sub-session, the current chat, a work item or a project. Before, Maru told you to rename it in the app.
+
 ### Changed
 - Suggested replies now say what they mean instead of showing only a number such as D-16. Each choice can show a short reason and its source below it, on the Mac, on the phone and in a sub-session's question.
 

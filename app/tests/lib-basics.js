@@ -1053,7 +1053,8 @@ t('reorderWs: 최상위·자식 묶음 안에서만 옮기고 나머지는 제�
 t('ws:rename: main 이 wsFrom·cleanWsTitle·uniqueTitle(자기 제외)로 처리하고 preload 와 맞는다', () => {
   const main = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
   const h = main.slice(main.indexOf("ipcMain.handle('ws:rename'"), main.indexOf("ipcMain.handle('panels:get'"));
-  assert.ok(/wsFrom\(e, id\)/.test(h) && /L\.cleanWsTitle\(title\)/.test(h) && /reason: 'title'/.test(h) && /filter\(\(o\) => o !== w\)/.test(h) && /wsChanged\(true\)/.test(h));
+  const r = main.slice(main.indexOf('function renameWs('), main.indexOf('function wsChanged('));
+  assert.ok(/wsFrom\(e, id\)/.test(h) && /WS\.renameWs\(w, title\)/.test(h) && /L\.cleanWsTitle\(title\)/.test(r) && /reason: 'title'/.test(r) && /filter\(\(o\) => o !== w\)/.test(r) && /wsChanged\(true\)/.test(r));
   assert.ok(/'ws:rename', String\(id\), String\(title\)/.test(pre));
   assert.ok(/'wsmenu', 'wsrename', 'hierarchy'\]/.test(main) && /TEST_UI === 'wsmenu' \|\| TEST_UI === 'wsrename'/.test(main));
 });

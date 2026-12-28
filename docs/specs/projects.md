@@ -18,6 +18,7 @@
 - R14. 메모리 창: 오른쪽 단의 「메모리」가 이 프로젝트의 기억을 이름, 한 줄, 고친 날로 보인다(최근 것 먼저). 이 프로젝트의 기억은 `scope` 가 `project:<키>`·`tag:<태그>` 이거나 그 태그를 가진 것이다. 줄을 누르면 한 줄 요약과 본문을 고치거나 지운다. 새로 더하는 칸은 없고 대화에서 「기억해」로 더한다(사용자 결정 2026-12-26). 저장은 모델 없이 `mem-edit.sh set|drop` 이 회고와 같은 잠금·스냅샷·검사로 한다. 연 뒤에 파일이 바뀌었으면 덮지 않고(코드 4), 키처럼 보이는 글은 거절한다(코드 6). 고치면 `verified: user@<날짜>` 를 적고 `stale_after` 를 뺀다. 지우기는 `status: deprecated` 이고 파일은 남는다. 둘 다 직전 한 번을 6초 안에 글자 그대로 되돌릴 수 있다. 고친 내용이 있으면 나가기 전에 한 번 더 묻는다.
 - R14b. 목록 아래에 스위치 하나 「전체 메모리 사용」과 「전체 메모리 보기」를 둔다. 끄고 켜는 동작은 [project-memory.md](project-memory.md).
 - R15. 회고는 프로젝트의 대화를 읽을 때 그 키를 함께 받아, 이 프로젝트의 일에 관한 기억·일지·할 일을 그 키로 적는다.
+- R16. 마루에게 말로 시킨 이름 바꾸기(`maru project rename <태그/슬러그> <새 이름>`, 요청은 rename.md). 일감 이름은 주인 칸의 `project-state.json` 에, 직접 만든 프로젝트면 `project-config.json` 의 이름에도 함께 적는다. 칸은 지금 화면이 아니라 요청한 마루의 칸으로 정한다(개인 칸 마루는 회사 일감도, 회사 칸 마루는 그 회사 것만). 태그·슬러그와 기억·일지는 그대로다. 못 읽은 파일 위에는 쓰지 않고, 둘 중 하나를 못 쓰면 둘 다 바꾸지 않는다.
 
 ## 흐름
 1. `pj:pick` 으로 폴더를 고르고 `pj:create` 로 만든다. 화면은 `pj:changed` 를 받아 다시 읽는다.
@@ -32,6 +33,7 @@
 | pj-key | app/lib/projects.js | `function pjKeyFor(` | 새 태그/슬러그 |
 | pj-sessions | app/main/projects.js | `function noteSessions(` | 대화 기록 |
 | pj-create | app/main/projects.js | `async function create(` | 만들기 |
+| pj-rename-key | app/main/projects.js | `function renameKey(` | 말로 시킨 이름 바꾸기 |
 | pj-start | app/main/projects.js | `function start(` | 새 대화 |
 | pj-rules | scripts/project_rules.py | `def output(` | 지침 내기 |
 | pj-owner | scripts/project_rules.py | `def owner(` | 회고에 프로젝트 알리기 |

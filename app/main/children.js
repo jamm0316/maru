@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  loadChildStores, setApproved, dirsOf, setDirs, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel, startWaiting, trustAuto, kidLogForm, kidLogDrop
+  loadChildStores, setApproved, dirsOf, setDirs, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel, startWaiting, trustAuto, kidLogForm, kidLogDrop, handleChildRequest
 });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, readHead, fakeSquads } = ST;
@@ -160,6 +160,7 @@ async function handleChildRequest(item) {
   }
   if (L.isTellRequest(item.text)) { handleTellRequest(item); return; } // maru tell(v=3): 새 세션을 열지 않고 하위 세션 하나에 이어 지시한다
   if (L.isDoneRequest(item.text)) { handleDoneRequest(item); return; } // maru ws done / maru done(v=4): 하위 세션을 완료로 옮긴다(R32)
+  if (L.isRenameRequest(item.text)) { handleRenameRequest(item); return; } // maru ws rename / maru project rename(v=5, rename.md)
   const at0 = [...wss.values()].find((x) => x.sessionId === fromOf(item.text)); // 개인 폴더로 온 요청이라도 보낸 작업 공간이 회사 칸이면 그 회사 목록만 본다(개인 칸만 다른 칸의 프로젝트를 쓸 수 있다)
   const keys = registryKeys(item.space || (at0 ? at0.space : null)); // 회사 칸 요청이면 위에서 보낸 작업 공간이 그 칸임을 확인했다
   const d = L.decideChildRequest({
@@ -263,6 +264,24 @@ async function handleDoneRequest(item) {
   const r = await markDone(w.id);
   tellLogSet(w, d.req.at, doneResult(w, r), r.ok || w.done === true ? null : (ST.wsState(w) === 'waiting' ? 'waiting' : 'busy'));
   if (r.ok) { w.doneBy = 'lead'; childLog('done', 'lead', w.id); const par = wsOf(w.parentId); if (par) setChildNote(par, { kind: 'lead-done', title: w.title }); }
+}
+// ---- 이름 바꾸기 요청(docs/specs/rename.md): 결과는 요청한 마루의 openLog 에 적고(child.py 가 읽는다) 마루가 답으로 알린다. 화면 알림은 따로 달지 않는다 ----
+let renameAccepted = []; // 받아들인 시각(단조 ms)
+// @MX:ANCHOR [child-rename-request] 이름 바꾸기 요청을 받아 작업 공간이나 일감·프로젝트의 이름을 바꾼다
+// @MX:SPEC docs/specs/rename.md
+function handleRenameRequest(item) {
+  const d = L.decideRenameRequest({ name: item.name, size: item.size, mtimeMs: item.mtimeMs, text: item.text, nowMs: Date.now(), monoMs: monoMs(),
+    requester: (f) => L.requesterOf(wsFacts(), f, WS.claudeFound()), target: tellTarget, accepted: renameAccepted, seen: seenMacs });
+  const no = (why) => { childLog('refused', why, item.name); if (d.parentId) openLogSet(d.parentId, reqAtOf(item.text), 'refused', why); };
+  if (!d.ok) { no(d.reason); return; }
+  seenMacs = L.rememberMac(seenMacs, d.mac, Date.now());
+  const mono = monoMs(); renameAccepted = [...renameAccepted.filter((t) => mono - t < L.CHILD_RATE_MS), mono].slice(-L.RENAME_RATE_MAX);
+  const { kind, to, title, at } = d.req; const me = wsOf(d.parentId); const w = kind === 'ws' ? wsOf(to) : null;
+  if (!me || (kind === 'ws' && !w)) { no('rename-target'); return; }
+  const r = w ? WS.renameWs(w, title) : require('./projects').renameKey(me.space || 'me', to, title);
+  if (!r.ok) { no(r.reason === 'gone' ? 'project-unknown' : r.reason === 'title' ? 'title' : 'rename-save'); return; }
+  childLog('renamed', kind, item.name);
+  openLogSet(me.id, at, 'renamed');
 }
 // 자기 완료를 청한 하위 세션: 턴이 끝나고 쉼이 이어지면 완료로 옮긴다(2초마다). 청한 뒤 새 입력이 있으면 취소, 30분 지나면 버린다
 let doneAskBusy = false;
@@ -395,7 +414,7 @@ function openLogSet(id, reqAt, r, why, kid) { // kid: 연 하위 세션 id(child
   const w = id ? wsOf(id) : null;
   if (!w || !Number.isSafeInteger(reqAt)) return;
   const list = (Array.isArray(w.openLog) ? w.openLog : []).filter((x) => x.at !== reqAt);
-  w.openLog = [...list, { at: reqAt, r, ...(why ? { why } : {}), ...(kid ? { id: kid } : {}) }].slice(-5);
+  w.openLog = [...list, { at: reqAt, r, ...(why ? { why } : {}), ...(kid ? { id: kid } : {}) }].slice(-L.OPEN_LOG_MAX);
   WS.wsChanged(true);
 }
 // 이어 지시 결과 기록: 요청 시각(reqAt)마다 하나, 최근 5개. workspaces.json 에 저장되어 child.py tell(보낸 쪽)·maru ws list 가 읽는다. 앱을 다시 켜면 비운다(대기열이 메모리에만 있다)
