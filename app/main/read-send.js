@@ -111,11 +111,11 @@ function readFinish(w, o) {
     w.readFirstBusy = false; if (!r.ok) screenFailLog(o.reason, 'late-' + r.why, null, w.space);
     try { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('read:send-late', w.id, r.ok ? { ok: true, queued: r.queued === true } : { ok: false, text: o.text }); } catch { /* 창이 없다 */ }
   });
-  return Promise.race([p, sleepMs(L.READ_FINISH_INLINE_MS).then(() => { late = true; return { ok: true, later: true }; })]);
+  return Promise.race([p, sleepMs(w.sendPhone === true ? L.READ_FINISH_PHONE_MS : L.READ_FINISH_INLINE_MS).then(() => { late = true; return { ok: true, later: true }; })]);
 }
 async function finishLoop(w, o) {
   const term = o.term;
-  let inN = o.inN; let sig = null; let last; let asked = false; let lastAt = Date.now(); let freeAt = Date.now(); // asked: 앞 화면이 확인 창이었다
+  const since = w.readSendAt || 0; let inN = o.inN; let sig = null; let last; let asked = false; let lastAt = Date.now(); let freeAt = Date.now(); // asked: 앞 화면이 확인 창이었다
   for (;;) {
     await sleepMs(L.READ_BUSY_POLL_MS);
     const same = !!term && w.term === term; const rq = Date.now();
@@ -128,11 +128,11 @@ async function finishLoop(w, o) {
     const m = sn ? o.match(sn) : { ok: false }; if (m.ok && !moved) sig = txt;
     const mine = m.ok && (!moved || m.why === 'same' || txt === sig); // 그 뒤 다른 입력(확인 창의 답 등)이 있었으면 상자의 글이 그대로일 때만 우리 글로 본다
     const box = txt === null ? 'none' : txt === '' ? 'empty' : mine ? 'mine' : o.loose && !moved ? 'filled' : 'other';
-    const v = L.finishSendVerdict({ sameTerm: same && w.term === term, ctx: readCtxBusy(w, n), box, stableMs: n - lastAt, fresh: n - rq <= READ_BUSY_SNAP_MS, freeMs: n - freeAt, typedMs: moved ? n - w.ptyInAt : Infinity });
+    const v = L.finishSendVerdict({ sameTerm: same && w.term === term, ctx: readCtxBusy(w, n), box, stableMs: n - lastAt, fresh: n - rq <= READ_BUSY_SNAP_MS, freeMs: n - freeAt, typedMs: moved ? n - w.ptyInAt : Infinity, idleOnly: o.slash === true });
     asked = v.hold === true;
     if (v.act === 'wait') { if (v.hold) freeAt = n; continue; }
     if (v.act === 'stop') {
-      if (v.why === 'gone' && moved && finishedElsewhere(w, sn, o.text)) return { ok: true }; // 사용자가 그 사이 「세션 화면」 카드에서 Enter 를 눌렀다: 또 보내지 않는다
+      if (v.why === 'gone' && moved && finishedElsewhere(w, sn, o.text, since)) return { ok: true }; // 사용자가 그 사이 「세션 화면」 카드에서 Enter 를 눌렀다: 또 보내지 않는다
       return { ok: false, reason: o.reason, why: v.why };
     }
     const queued = readCtxOf(w, n).ux === 'busy';
@@ -140,17 +140,20 @@ async function finishLoop(w, o) {
     o.done(sn); return queued ? { ok: true, queued: true, now: false } : { ok: true };
   }
 }
-function finishedElsewhere(w, sn, text) { // 상자가 빈 까닭이 「보내짐」인가: 대기열 줄이 보이거나 대화 기록의 마지막 질문이 이 글이다
+function finishedElsewhere(w, sn, text, since) { // 상자가 빈 까닭이 「보내짐」인가: 대기열 줄이 보이거나 대화 기록의 마지막 질문이 이 글이다
   if (sn && L.queueKeyShown(sn.lines)) return true;
+  const last = talkLastOf(w); if (last && last.role === 'assistant' && last.prevRole === 'user' && last.prevAt >= since - 1000) return true; // 그 사이 새 질문에 답까지 끝났다(기록 시각은 초 단위)
+  if (text === '' && last && last.role === 'user' && last.at >= since - 1000) return true; // 이미지만 보낸 글
   const nows = (x) => String(x || '').normalize('NFC').replace(/\s+/g, ''); const a = nows(talkLastUserTextOf(w)); const b = nows(text).slice(0, 200);
   return b !== '' && a.includes(b);
 }
+const inView = (w) => w.id === S.activeId || w.sendGo === true;
 const freeFirst = (w) => { w.readFirstBusy = !!w.sendPend; }; // 뒤에서 이어 보내는 중이면 계속 잡고 있는다
 async function readSendFirst(w, text) {
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   w.readFirstBusy = true;
-  const wsOk = () => w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
+  const wsOk = () => inView(w) && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
   try {
     const term = w.term;
     if (!term) return { ok: false, reason: 'nosession' };
@@ -236,7 +239,7 @@ async function readSendBusy(w, text, opts) {
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   w.readFirstBusy = true;
   const tell = !!(opts && opts.tell === true); // 이어 지시 끼워넣기(child R36): 보이지 않는 하위 세션에 넣는다. 지금 보는 작업 공간이 아니어도 된다
-  const wsOk = tell ? () => !S.picking && !S.closing && !S.quitAsking && !S.restarting && w.done !== true : () => w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
+  const wsOk = tell ? () => !S.picking && !S.closing && !S.quitAsking && !S.restarting && w.done !== true : () => inView(w) && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
   const wantNow = !tell && !!(opts && opts.now === true);
   try {
     const term = w.term;
@@ -254,7 +257,7 @@ async function readSendBusy(w, text, opts) {
     if (!adopt && L.busyTextRisky(text)) { // 아주 짧은 글·숫자는 확인 창의 답으로 읽힐 수 있다: 빈 입력 상자가 잠시 뒤에도 그대로인지 한 번 더 본다
       const n1 = w.ptyInN; const ok1 = L.promptBoxCheck(snap).ok; await sleepMs(300); snap = ok1 && w.term === term && w.ptyInN === n1 ? await readSnapOf(w) : null;
     }
-    if (!adopt && !L.promptBoxCheck(snap).ok) return { ok: false, reason: 'busy-screen' }; // 아무것도 쓰지 않았다
+    if (!adopt && !L.promptBoxCheck(snap).ok) { if (stashN >= 0) await tellUnstash(w, term, stashN); return { ok: false, reason: 'busy-screen' }; } // 아무것도 쓰지 않았다
     if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
     if (!adopt && !L.stashShown(snap)) w.stashHeld = null;
     const p1 = L.readCanSendBusy(readCtxBusy(w, Date.now()), pre); // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
@@ -412,7 +415,7 @@ async function readSendChecked(w, text, gate, opts) {
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   w.readFirstBusy = true; let sent = false;
-  const wsOk = () => (tell || w.id === S.activeId) && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
+  const wsOk = () => (tell || inView(w)) && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
   try {
     const term = w.term;
     if (!term) return { ok: false, reason: 'nosession' };
@@ -472,7 +475,7 @@ async function readSendChecked(w, text, gate, opts) {
       w.draft = L.draftStep(w.draft, data) || back; sent = true;
       if (tell) w.tellLeft = null;
     };
-    const unsent = async () => (tell || (opts && opts.auto === true) ? { ok: false, reason: reasonUnsent } : readFinish(w, { term, inN: w.firstPasteInN, text, match: (x) => (plain ? L.promptBoxCheck(x, text) : L.promptBoxSlash(x, text)), loose: plain, done, reason: reasonUnsent })); // 넣은 글은 끝까지 보낸다(R56). 이어 지시와 맡아 둔 명령은 부른 쪽이 다시 한다
+    const unsent = async () => (tell || (opts && opts.auto === true) ? { ok: false, reason: reasonUnsent } : readFinish(w, { term, inN: w.firstPasteInN, text, match: (x) => (plain ? L.promptBoxCheck(x, text) : L.promptBoxSlash(x, text)), loose: plain, slash: !plain, done, reason: reasonUnsent })); // 넣은 글은 끝까지 보낸다(R56). 이어 지시와 맡아 둔 명령은 부른 쪽이 다시 한다
     const t0 = Date.now();
     for (;;) {
       await sleepMs(L.READ_FIRST_POLL_MS);
@@ -650,7 +653,7 @@ async function readSendStopped(w, text, slash) {
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   w.readFirstBusy = true;
-  const wsOk = () => w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
+  const wsOk = () => inView(w) && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
   const reasonScreen = slash ? 'slash-screen' : 'stop-send-screen'; const reasonUnsent = slash ? 'slash-unsent' : 'stop-send-unsent'; // 슬래시 글이 아니면 슬래시 문구를 쓰지 않는다
   const gate = (n) => { const si = stopInfoOf(w); const r = L.readCanSendStopped(L.stopUpCtx(L.ctxWithSubs(readCtxOf(w, n), subsCountOf(w)), si), si); return r.ok ? r : { ok: false, reason: r.reason === 'stop-invalid' ? 'busy' : r.reason }; };
   const boxIs = (sn) => { if (!sn) return false; const s = L.stopScreenState(sn); return s.key === false && (slash ? L.promptBoxSlash(sn, text).ok : L.promptBoxCheck(sn, text).ok); };
@@ -675,7 +678,7 @@ async function readSendStopped(w, text, slash) {
       if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
       w.draft = L.draftStep(w.draft, data);
     };
-    const finish = () => readFinish(w, { term, inN: w.firstPasteInN, text, match: (sn) => (slash ? L.promptBoxSlash(sn, text) : L.promptBoxCheck(sn, text)), loose: !slash, done, reason: reasonUnsent }); // 넣은 글은 끝까지 보낸다(R56)
+    const finish = () => readFinish(w, { term, inN: w.firstPasteInN, text, match: (sn) => (slash ? L.promptBoxSlash(sn, text) : L.promptBoxCheck(sn, text)), loose: !slash, slash, done, reason: reasonUnsent }); // 넣은 글은 끝까지 보낸다(R56)
     const t0 = Date.now();
     for (;;) {
       await sleepMs(L.READ_FIRST_POLL_MS);
@@ -815,13 +818,14 @@ ipcMain.handle('read:send', async (e, arg) => {
   const was = w ? ASK.phoneMark(w, !!(e && e.mobile)) : false;
   let r = null;
   try {
-    const t0 = Date.now();
+    const t0 = Date.now(); if (w) { w.sendPhone = !!(e && e.mobile); w.sendGo = w.id === S.activeId; } // sendGo: 누른 때 보고 있던 작업 공간이면, 다시 하는 사이 다른 곳을 봐도 이어 보낸다
     for (let i = 0; ; i++) { // 아무것도 쓰지 않은 거절 가운데 곧 풀릴 것은 사용자에게 돌려주지 않고 스스로 다시 한다(R56)
       r = await readSendAny(e, arg); if (!w || r.ok === true) return r;
       const ms = L.sendRetryMs(r.reason, i, Date.now() - t0); if (!ms || !w.term) return r;
       await sleepMs(ms);
     }
   } finally {
+    if (w) w.sendGo = false;
     if (w && !(r && r.ok === true)) { ASK.phoneMark(w, was); w.staleRecAt = 0; } // 못 보냈으면 옛 기록의 판정도 되돌린다
     if (w && !(r && (r.ok === true || r.reason === 'rate' || r.reason === 'settling'))) screenFailLog((r && r.reason) || 'error', e && e.mobile ? 'phone' : 'mac', null, w.space); // 못 보낸 까닭을 남긴다(글은 적지 않는다)
     if (w) { // 가라앉기를 기다리느라 5초 넘게 거절만 했으면 그것도 한 번 남긴다(첫 글이 왜 늦었는지 나중에 볼 수 있게)
@@ -849,7 +853,7 @@ async function readSendAny(e, arg) {
     const alias = modelPick ? null : L.slashSyncedAlias(slash, cmdItemsOf(w)); // 회사 칸: `/anthropic-skills:<이름>`·`/<이름>:<이름>` 을 사본 스킬 `/<이름>` 으로 바꿔 보낸다
     if (alias) c.text = '/' + alias + c.text.slice(1 + word[1].length);
     if (SMOKE || FAKE_READ_SEND) return { ok: true };
-    if (w.id !== S.activeId || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
+    if (!inView(w) || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
     const sc = readCtxOf(w, Date.now());
     const scan = L.readCanSend(sc);
     if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx), { upOk: true, auto: arg.auto === true });
@@ -860,7 +864,7 @@ async function readSendAny(e, arg) {
     return scan;
   }
   if (SMOKE || FAKE_READ_SEND) return { ok: true };
-  if (w.id !== S.activeId || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
+  if (!inView(w) || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
   const now = Date.now();
   const can = L.readCanSend(readCtxOf(w, now));
   if (!can.ok) {
@@ -1002,9 +1006,11 @@ async function readSendWithImages(w, arg) {
   let text = '';
   if (arg.text.trim() !== '') { const c = L.readCleanSend(arg.text); if (!c.ok) return c; text = c.text; }
   if (FAKE_IMG) { for (const t of tk) pasteTokens.delete(t); return { ok: true }; }
-  if (w.id !== S.activeId || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
+  if (!inView(w) || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
   const res = await readSendImages(w, text, ents.map((v) => v.path), { now: arg.now === true });
-  if (res.ok) for (const t of tk) pasteTokens.delete(t); // 파일은 세션이 읽어야 하므로 남긴다(24시간 정리)
+  const drop = () => { for (const t of tk) pasteTokens.delete(t); };
+  if (res.later && w.sendPend) w.sendPend.then((r) => { if (r.ok) drop(); }); // 뒤에서 이어 보내는 중: 끝내 못 보내면 렌더러가 첨부를 되돌리므로 표를 남긴다
+  else if (res.ok) drop(); // 파일은 세션이 읽어야 하므로 남긴다(24시간 정리)
   return res;
 }
 // 이미지 보내기의 길: 글과 같은 길 판정(L.readSendRoute)을 따른다. 읽기 화면에서 보내면 글과 똑같이 터미널 입력줄로 간다(원칙). 반환 { ok:true, mode } | { ok:false, reason }
@@ -1030,7 +1036,7 @@ async function readSendImages(w, text, paths, opts) {
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   w.readFirstBusy = true;
-  const wsOk = () => w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
+  const wsOk = () => inView(w) && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
   try {
     const term = w.term;
     if (!term) return { ok: false, reason: 'nosession' };

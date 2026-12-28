@@ -1232,8 +1232,11 @@
     } else readDrafts.set(id, Lib.compHoldRestore(h.text, readDrafts.get(id) || ''));
     renderReadInput();
   }
+  const readLateAtts = new Map(); // 뒤에서 이어 보내는 글의 첨부(작업 공간 id -> 첨부들): 끝내 못 보냈으면 되돌린다
   window.maru.onReadSendLate((id, r) => { // main 이 뒤에서 이어 보내던 글이 끝났다(R56). 끝내 못 보냈으면 글을 입력창으로 되돌린다: 보내기를 다시 누르면 된다
+    const atts = readLateAtts.get(id) || []; readLateAtts.delete(id);
     if (r.ok === true) { if (readNoteKey === 'later' && id === activeId) { readNoteKey = r.queued === true ? 'queued' : ''; renderReadStatus(); } return; }
+    if (atts.length) { if (id === activeId && id === readCurId) { readAtts = [...atts, ...readAtts].slice(0, READ_ATT_MAX); readAttKey = ''; } else readAttSaved.set(id, [...atts, ...(readAttSaved.get(id) || [])].slice(0, READ_ATT_MAX)); }
     if (typeof r.text !== 'string' || r.text === '') { if (id === activeId) { readNoteKey = 'late-unsent'; renderReadStatus(); } return; }
     const h = readHolds.get(id); readHolds.set(id, { text: r.text + (h ? '\n\n' + h.text : ''), endAt: null }); readHoldRestore(id, 'late-unsent'); renderReadStatus();
   });
@@ -1741,6 +1744,7 @@
       if (reply && readReplies.get(id) === reply) { readReplies.delete(id); readReplySig = ''; } // 보낸 답글의 인용 줄을 지운다(거부되면 그대로)
       tipsNoteSend(id, !!reply); // 기능 소개: 이 대화에서 보낸 글 수와 답글 사용
       readSentScroll(id); if (!/^\s*\/(clear|reset|new)\s*$/i.test(raw)) { startSent.set(id, Date.now()); if (!roleSt.seen) roleSet({ seen: true }); } startSync(); // 첫 글 보내기가 성공하면 시작 화면은 그 순간 사라진다. /clear(별칭 /reset·/new)는 첫 글이 아니다: 표지를 달면 15초 동안 예전 빈 화면 안내가 보인다
+      if (res.later === true && tokens.length) readLateAtts.set(id, sentAtts);
       if (tokens.length) { // 보낸 첨부의 표시를 비운다(파일은 main 이 남긴다)
         if (id === activeId && id === readCurId) { readAtts = readAtts.filter((a) => !tokens.includes(a.token)); readAttKey = ''; }
         else { const sv = readAttSaved.get(id); if (sv) { const rest = sv.filter((a) => !tokens.includes(a.token)); if (rest.length) readAttSaved.set(id, rest); else readAttSaved.delete(id); } }

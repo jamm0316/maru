@@ -43,7 +43,8 @@ async function run(kind) {
     return { lines, plain: lines.slice(), cursorX: 2 + shown.length, cursorY: 3, rows: 24, cols: 80 };
   };
   OPEN.termProc = () => 'claude'; SYS.wsFrom = () => w;
-  if (kind === 'before') { tool('pre'); setTimeout(() => tool('post'), 700); }
+  if (kind === 'away') setTimeout(() => { ST.S.activeId = 'other'; }, 300); // 다시 하는 사이 다른 작업 공간을 본다
+  if (kind === 'before' || kind === 'away') { tool('pre'); setTimeout(() => tool('post'), 700); }
   const arg = { id: w.id, text: kind === 'short' ? '응' : kind === 'garble' ? '안녕하세요 여러분' : MULTI };
   if (kind === 'img') { const d = path.join(dir, 'paste'); fs.mkdirSync(d, { recursive: true }); const f = path.join(d, 'a'.repeat(32) + '.png'); fs.writeFileSync(f, 'x'); ST.pasteTokens.set('tk', { wsId: w.id, path: f, at: Date.now() }); arg.tokens = ['tk']; arg.text = '이 그림 봐 줘'; }
   const r = await handlers.get('read:send')({}, arg);
