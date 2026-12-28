@@ -1366,8 +1366,11 @@ html[lang="en"] .read-a>:is(p,ul,ol,blockquote,.read-h){word-break:normal}
 .read-sb:hover:not(:disabled){color:var(--ink);border-color:color-mix(in srgb,var(--ink) 45%,transparent);background:color-mix(in srgb,var(--ink) 9%,transparent)}
 .read-sb:focus-visible{outline:2px solid var(--soft);outline-offset:1px}
 .read-sb:disabled{opacity:.6;cursor:default}
-.read-sb.opt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;font-size:14px;line-height:1.5;padding:5px 12px}
+.read-sb.opt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:auto;min-height:40px;font-size:14px;line-height:1.5;padding:7px 12px} /* height:auto: 공용 .opt 의 40px 고정을 푼다. 두 줄이 넘는 선택지가 상자 밖으로 나갔다 */
 .read-sb.opt .read-sb-t{min-width:0;flex:1 1 auto}
+.read-opt-d,.read-opt-s{display:block;font-size:12px;line-height:1.5;margin-top:2px}
+.read-opt-d{color:var(--soft)}
+.read-opt-s{color:var(--mute)}
 .read-sb.opt .read-surf-ic{width:14px;height:14px;color:var(--mute);flex:0 0 auto}
 .read-sb.nx{font-size:12px;line-height:1.4;padding:3px 10px;border-radius:6px}
 .read-surf-nextw{display:flex;flex-direction:column;gap:6px;border-top:0;padding-top:0}

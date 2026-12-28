@@ -314,7 +314,7 @@ const SURF_BARS_MAX = 40; const SURF_BAR_TEXT_MAX = 20; // 막대 이름은 SURF
 const SURF_KV_MAX = 80; const SURF_KV_KEY_MAX = 30; const SURF_KV_VALUE_MAX = 200;
 const SURF_NOTES_MAX = 30; const SURF_NOTE_TEXT_MAX = 300; // note 와 warn 을 합친 개수
 const SURF_TABLES_MAX = 12; const SURF_TABLE_COLS = 8; const SURF_TABLE_ROWS = 100; const SURF_CELL_MAX = 200;
-const SURF_CHOICE_MIN = 2; const SURF_CHOICE_MAX = 5; const SURF_OPTION_MAX = 120; const SURF_QUESTION_MAX = 300;
+const SURF_CHOICE_MIN = 2; const SURF_CHOICE_MAX = 5; const SURF_OPTION_MAX = 120; const SURF_QUESTION_MAX = 300; const SURF_OPT_DESC_MAX = 300; const SURF_OPT_SRC_MAX = 200;
 const SURF_NEXT_MAX = 3; const SURF_NEXT_TEXT_MAX = 120;
 const SURF_TEXT_MAX = 2000; // 글 한 줄 부품의 글자 상한. 넘는 줄은 버리지 않고 여러 부품으로 나눈다
 // 질문에 맞게 고르는 항목(§25): line·bars 그래프(블록당 합쳐 3개, 점 2~24개), range·strip 묶음(각 2개, 묶음당 12줄), stat 의 증감, 아이콘 허용 목록
@@ -417,6 +417,12 @@ function surfStripsList(items) {
 function surfCardsList(items) {
   if (!Array.isArray(items) || !items.length) return false;
   return items.length >= SURF_CARD_LIST_COUNT || items.some((x) => x && typeof x.desc === 'string' && Array.from(x.desc).length > SURF_CARD_LIST_DESC);
+}
+// 선택지 설명(순수): notes[k] = { desc, src } 에서 그릴 글이 있는 것만. 화면에 보이기만 하고 보내는 글에는 넣지 않는다(surface-block R16)
+function surfOptNote(notes, k) {
+  const n = Array.isArray(notes) ? notes[k] : null; if (!n || typeof n !== 'object') return null;
+  const desc = typeof n.desc === 'string' ? n.desc : ''; const src = typeof n.src === 'string' ? n.src : '';
+  return desc || src ? { desc, src } : null;
 }
 function surfChoiceRow(options) {
   return Array.isArray(options) && options.length > 0 && options.length <= SURF_CHOICE_ROW_COUNT && options.every((o) => typeof o === 'string' && Array.from(o).length <= SURF_CHOICE_ROW_LEN);
@@ -662,18 +668,22 @@ function surfaceParse(text) {
         if (i + 1 < lines.length && !lines[i].trim() && SURF_OPT_RE.test(lines[i + 1])) i++; // 질문과 첫 선택지 사이의 빈 줄 하나
         const raws = []; while (i < lines.length && SURF_OPT_RE.test(lines[i])) raws.push(SURF_OPT_RE.exec(lines[i++])[1]);
         if (haveChoice) { lost = true; continue; } // 선택지 묶음은 1개. 둘째 묶음은 글로 그린다
-        const cleaned = raws.map((o) => full(o));
+        const cells = raws.map((o) => surfCells(o)); // 선택지 | 설명 | 출처. 단추가 채우는 글은 첫 칸뿐이다(R16)
+        const noted = cells.some((c) => c.slice(1).some(Boolean));
+        const cleaned = cells.map((c) => full(c[0]));
         const opts = cleaned.filter(Boolean);
         // 정리하면 비는 선택지(보낼 수 있는 길이를 넘은 글 등)가 있으면 묶음을 통째로 원문 글로 낸다: 남은 선택지만 단추로 만들지 않는다
         const bad = cleaned.some((o, k) => !o && raws[k].trim());
-        const toText = () => { if (rest) addText(rest); for (const o of (bad ? raws : opts)) addText(o); };
+        const toText = () => { if (rest) addText(rest); for (const o of (bad || noted ? raws : opts)) addText(o); };
         if (bad) { toText(); continue; }
         if (opts.length < SURF_CHOICE_MIN) { toText(); continue; }
         // 단추로 만들지 못하는 묶음은 통째로 글로 낸다(일부만 단추로 만들지 않는다)
         if (opts.length > SURF_CHOICE_MAX || opts.some((o) => o.length > SURF_OPTION_MAX)) { toText(); continue; }
         if (tailCut && i >= lines.length) { toText(); continue; } // 제한이 선택지 줄 바로 뒤나 중간을 잘랐을 수 있다
         if (opts.some((o) => SURF_CMD_RE.test(o))) { toText(); continue; }
-        haveChoice = true; parts.push({ t: 'choice', q: fit(rest, SURF_QUESTION_MAX), options: opts });
+        const p = { t: 'choice', q: fit(rest, SURF_QUESTION_MAX), options: opts };
+        if (noted) p.notes = cells.filter((c, k) => cleaned[k]).map((c) => { extra(c, 3); return { desc: fit(c[1] || '', SURF_OPT_DESC_MAX), src: fit(c[2] || '', SURF_OPT_SRC_MAX) }; });
+        haveChoice = true; parts.push(p);
       } else if (key === 'project') {
         // project: 이름 | 전할 말 | 링크(선택). 한 블록에 하나. 만들 수 없으면(비밀값·긴 글·잘못된 링크) 단추 없이 이유만 그린다
         const c = surfCells(rest); const msg = full(c[1] || '');
@@ -722,7 +732,7 @@ function talkCleanText(s) {
   return s.replace(/\r\n/g, '\n').replace(BAD_CHARS_G, (c) => (c === '\t' || c === '\n' ? c : c === ' ' || c === ' ' ? '\n' : ''));
 }
 // 하위 세션 질문(child-sessions R21): 보고 파일에 따로 담긴 마지막 maru-surface 블록에서 선택지 묶음을 뽑는다(순수). 보고는 미검증 데이터라
-// 단추로 쓸 수 없는 선택지(비밀값 가림 표시, 명령처럼 보이는 글, 정리하면 바뀌는 글, 120자 초과)가 하나라도 있으면 묶음을 통째로 버린다 -> { q, opts } | null
+// 단추로 쓸 수 없는 선택지(비밀값 가림 표시, 명령처럼 보이는 글, 정리하면 바뀌는 글, 120자 초과)가 하나라도 있으면 묶음을 통째로 버린다 -> { q, opts, notes?(설명·출처, 보이기만) } | null
 const KID_ASK_REDACT_RE = /\[(?:비밀값 가림|secret redacted)\]/;
 // @MX:ANCHOR [child-ask-of] 하위 세션 보고의 화면 블록에서 답할 수 있는 질문을 뽑는다
 // @MX:SPEC docs/specs/child-sessions.md
@@ -732,7 +742,9 @@ function kidAskOf(surf) {
   const c = s.parts.find((p) => p && p.t === 'choice'); if (!c || !Array.isArray(c.options)) return null;
   const ok = (o) => { const r = readCleanSend(o); return typeof o === 'string' && r.ok && r.text === o && o.length <= SURF_OPTION_MAX && !SURF_CMD_RE.test(o) && !KID_ASK_REDACT_RE.test(o); };
   if (c.options.length < SURF_CHOICE_MIN || !c.options.every(ok)) return null;
-  return { q: KID_ASK_REDACT_RE.test(c.q) ? '' : String(c.q || ''), opts: c.options.slice() };
+  const out = { q: KID_ASK_REDACT_RE.test(c.q) ? '' : String(c.q || ''), opts: c.options.slice() };
+  if (Array.isArray(c.notes)) out.notes = c.notes.slice();
+  return out;
 }
 // 하위 세션 질문이 대화의 어느 자리에 놓이는가(child R21, 순수): 물은 시각(ms)을 대화 항목의 시각(초)으로. 시각을 모르면 맨 끝
 function kidAskAt(ms) { return Number.isFinite(ms) && ms > 0 ? ms / 1000 : Infinity; }
@@ -1941,11 +1953,11 @@ const api = {
   SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX,
   SURF_CARD_TAG_MAX, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX,
   SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLES_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX,
-  SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX,
+  SURF_OPTION_MAX, SURF_OPT_DESC_MAX, SURF_OPT_SRC_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX,
   SURF_NUM_ABS_MAX, SURF_NUMTEXT_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_STRIP_SUB_MAX, SURF_STRIP_VALUE_MAX,
   SURF_STRIP_LIST_SUB, SURF_STRIP_LIST_VALUE, SURF_TRENDS, surfStatCols, surfCardCols, SURF_ICONS, surfNum, surfIcon, surfTrend, surfFmt, surfAxis,
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
-  surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, kidAskOf, kidAskAt, reportPlainText, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
+  surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfOptNote, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, kidAskOf, kidAskAt, reportPlainText, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
   TALK_ASK_A_MAX, talkDropMarks, mdDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,

@@ -1,5 +1,5 @@
 'use strict';
-// @MX:NOTE 입력 부품(surface_ask) 시험: 요청 검증·답 만들기·서명 글·연결(live-surface R32~R37)
+// @MX:NOTE 입력 부품(surface_ask) 시험: 요청 검증·답 만들기·서명 글·연결(live-surface R32~R37)과 선택지의 설명·출처(surface-block R16)
 // @MX:SPEC docs/specs/live-surface.md
 const { assert, L, fs, path, t, APP_DIR } = require('./helpers');
 const SASK_REQ = { v: 1, id: '0123456789abcdef', pid: 4242, at: 1700000000, until: 1700000540, s: 'main', title: '배포', parts: [
@@ -62,4 +62,22 @@ t('입력 부품 연결: 요청은 pid 조상 확인 뒤에만 카드, 답은 ma
   assert.ok(build.length > 100 && !/innerHTML/.test(build), 'innerHTML 없음');
   assert.ok(build.includes("el('span', 'read-ask-ol', String(op))") && build.includes("el('span', 'read-sask-qt', String(p.label))"));
   assert.ok(!/readSaskVals\[p\.id\] = p\.rec/.test(rc), '추천을 골라 두지 않는다');
+});
+const sp = (s) => L.surfaceParse(s);
+t('surfaceParse choice 설명·출처(R16): 단추 글은 첫 칸뿐, 설명·출처는 notes, 없으면 옛 모양 그대로', () => {
+  const o1 = '구현을 먼저 쓰는 규칙(D-16)은 두고 표만 고쳐 줘';
+  let r = sp('choice: 어디까지 고칠까요?\n- ' + o1 + ' | 이미 정한 순서가 유지된다 | 이력서 설계 문서 D-16, 12-20\n- 순서도 바꿔 줘');
+  assert.deepStrictEqual(r.parts, [{ t: 'choice', q: '어디까지 고칠까요?', options: [o1, '순서도 바꿔 줘'], notes: [{ desc: '이미 정한 순서가 유지된다', src: '이력서 설계 문서 D-16, 12-20' }, { desc: '', src: '' }] }]);
+  assert.deepStrictEqual(L.surfOptNote(r.parts[0].notes, 0), { desc: '이미 정한 순서가 유지된다', src: '이력서 설계 문서 D-16, 12-20' });
+  assert.strictEqual(L.surfOptNote(r.parts[0].notes, 1), null); assert.strictEqual(L.surfOptNote(undefined, 0), null);
+  assert.ok(!('notes' in sp('choice: q\n- 가\n- 나').parts[0]) && !('notes' in sp('choice: q\n- 가 |\n- 나').parts[0]));
+  assert.deepStrictEqual(sp('choice: q\n- 가 \\| 나 | | 출처만\n- 다').parts[0], { t: 'choice', q: 'q', options: ['가 | 나', '다'], notes: [{ desc: '', src: '출처만' }, { desc: '', src: '' }] });
+  r = sp('choice: q\n- | 설명만\n- 나'); assert.ok(r.parts.every((p) => p.t === 'text') && r.parts.some((p) => p.text === '| 설명만')); // 첫 칸이 비면 단추로 만들지 않고 원문을 남긴다
+  r = sp('choice: q\n- /clear | 설명\n- 나'); assert.ok(r.parts.every((p) => p.t === 'text') && r.parts.some((p) => p.text === '/clear | 설명'));
+  r = sp('choice: q\n- 가 | 나 | 다 | 라\n- 마'); assert.strictEqual(r.parts[0].t, 'choice'); assert.ok(r.parts.some((p) => p.t === 'text' && p.text.includes('| 라'))); // 넷째 칸은 원문으로 남긴다
+  const k = L.kidAskOf('choice: q\n- 가 | 왜 | 문서\n- 나'); assert.deepStrictEqual(k, { q: 'q', opts: ['가', '나'], notes: [{ desc: '왜', src: '문서' }, { desc: '', src: '' }] });
+  const pr = fs.readFileSync(path.join(APP_DIR, '..', 'prompts', 'read-surface.md'), 'utf8');
+  for (const w of ['"- option | why | source"', 'never a bare id', 'required when the option names an id']) assert.ok(pr.includes(w), w);
+  assert.ok(/\.read-sb\.opt\{[^}]*height:auto;min-height:40px/.test(fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8')), '여러 줄 선택지가 상자 밖으로 나가지 않게 높이를 고정하지 않는다');
+  const fill = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-fill.js'), 'utf8'); assert.ok(fill.includes('readSurfFill(b, text)'), '채우는 글은 선택지 글뿐');
 });

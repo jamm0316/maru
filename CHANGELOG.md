@@ -6,6 +6,12 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- Suggested replies now say what they mean instead of showing only a number such as D-16. Each choice can show a short reason and its source below it, on the Mac, on the phone and in a sub-session's question.
+
+### Fixed
+- On the Mac, a choice longer than one line no longer runs outside its box.
+
 ## [1.11.1] - 2026-12-27
 
 ### Changed

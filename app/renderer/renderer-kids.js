@@ -140,7 +140,7 @@
       row.append(go); body.append(el('p', 'read-kidq-q', T('read.kidq.start')), row); c.append(body); return c;
     }
     if (it.q) body.append(el('p', 'read-kidq-q', it.q));
-    it.opts.forEach((o, i) => { const b = el('button', 'read-kidq-opt', o); b.type = 'button'; b.disabled = kidAskBusy.has(it.id); b.addEventListener('click', () => kidAskSend(it, i, row)); row.append(b); });
+    it.opts.forEach((o, i) => { const b = el('button', 'read-kidq-opt'); b.append(readOptText(o, Lib.surfOptNote(it.notes, i))); b.type = 'button'; b.disabled = kidAskBusy.has(it.id); b.addEventListener('click', () => kidAskSend(it, i, row)); row.append(b); });
     body.append(row); c.append(body); return c;
   }
   // 답했거나 닫았다: 카드 자리에 기록 줄을 남긴다. 줄은 main 이 돌려준 것이고, 그사이 나간 물음의 옛 답은 버린다
