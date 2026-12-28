@@ -169,8 +169,8 @@ t('연결: 이어 지시는 claudeUp 을 보지 않고 tellPath 로 고르며, �
   assert.ok(kids.includes("READ.readSendChecked(w, head.text, gate, { plain: true, screen: true, tell: true })"), '쓰던 글을 지우지 않는다(clear 없음)');
   assert.ok(kids.includes("const TELL_SCREEN_GATE = (cx) => L.readCanSendScreen(cx);") && kids.includes("const gate = head.mode === 'inject' ? TELL_INJECT_GATE : TELL_SCREEN_GATE;"), '끼워넣기의 화면 확인 길은 쓰기 직전에 쓰던 글·답변 뒤 입력도 다시 본다');
   const rs = fs.readFileSync(path.join(APP_DIR, 'main', 'read-send.js'), 'utf8');
-  assert.ok(rs.includes('const wsOk = () => (tell || w.id === S.activeId) && !S.picking'));
-  assert.ok(rs.includes("const wsOk = tell ? () => !S.picking && !S.closing && !S.quitAsking && !S.restarting && w.done !== true : () => w.id === S.activeId"), '끼워넣기는 보이지 않는 하위 세션에 넣는다');
+  assert.ok(rs.includes('const wsOk = () => (tell || inView(w)) && !S.picking'));
+  assert.ok(rs.includes("const wsOk = tell ? () => !S.picking && !S.closing && !S.quitAsking && !S.restarting && w.done !== true : () => inView(w)"), '끼워넣기는 보이지 않는 하위 세션에 넣는다');
   assert.ok(rs.includes("const wantNow = !tell && "), '끼워넣기는 지금 보내기(Ctrl+X Ctrl+S)를 쓰지 않는다');
 });
 t('이어 지시 결과 기록(tellLog): 하위 세션에만 최근 5개를 저장하고, 모양이 틀린 항목은 버린다', () => {

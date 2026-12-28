@@ -263,7 +263,7 @@ t('폰에서 보낸 말의 표지: 폰 보내기는 새로 쓰고 맥 보내기�
   } finally { Module._load = orig; delete require.cache[at]; if (old) require.cache[at] = old; fs.rmSync(root, { recursive: true, force: true }); }
   const src = fs.readFileSync(path.join(__dirname, '..', 'main', 'read-send.js'), 'utf8'); const h = src.slice(src.indexOf("ipcMain.handle('read:send',"));
   const k = h.indexOf('ASK.phoneMark(w, !!(e && e.mobile))'); assert.ok(k > 0 && k < h.indexOf('await readSendAny(e, arg)'), '보내기 전에 적는다');
-  assert.ok(/finally \{\n    if \(w && !\(r && r\.ok === true\)\) \{ ASK\.phoneMark\(w, was\);/.test(h), '거절되면 되돌린다');
+  assert.ok(/finally \{\n    if \(w\) w\.sendGo = false;\n    if \(w && !\(r && r\.ok === true\)\) \{ ASK\.phoneMark\(w, was\);/.test(h), '거절되면 되돌린다');
 });
 t('폰 화면 블록: 아이콘 이름이 맥과 같고 띠의 덧붙임·접힌 묶음을 그린다(소스 점검, mobile R20)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'mobile', 'm.js'), 'utf8');
@@ -330,7 +330,7 @@ t('끊긴 턴 뒤·/clear 뒤에도 말이 보내진다: 옛 busy 기록이 되�
     fs.mkdirSync(path.join(home, 'scripts')); fs.mkdirSync(path.join(home, 'data')); fs.writeFileSync(path.join(home, 'CLAUDE.md'), 'x'); fs.writeFileSync(path.join(home, 'scripts', 'maru-status.sh'), 'x');
     const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'stale-busy-run.js')], { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH, HOME: home, MARU_HOME: home } });
     const m = /RESULT (.*)/.exec(r.stdout || ''); assert.ok(m, (r.stdout || '') + (r.stderr || '').slice(0, 600));
-    assert.deepStrictEqual(JSON.parse(m[1]), [['stopped', 'idle', 'sent', 1], ['clear', 'idle', 'sent', 1], ['filled', 'idle', 'sent', 1], ['slash', 'idle', 'sent', 1], ['waiting', 'waiting', 'waiting', 0], ['working', 'idle', 'busy', 0], ['revive', 'idle', 'force-unsent', 0]]);
+    assert.deepStrictEqual(JSON.parse(m[1]), [['stopped', 'idle', 'sent', 1], ['clear', 'idle', 'sent', 1], ['filled', 'idle', 'sent', 1], ['slash', 'idle', 'sent', 1], ['waiting', 'waiting', 'waiting', 0], ['working', 'idle', 'busy', 0], ['revive', 'idle', 'sent', 1]]);
     const log = fs.readFileSync(path.join(home, 'data', 'logs', 'read-send.log'), 'utf8'); assert.ok(/ waiting why=mac/.test(log) && !log.includes('안녕하세요'), '까닭만 남기고 글은 적지 않는다');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
   const rec = { state: 'busy', atMs: 1e6 }; const s = (source, at) => ({ source, at, sid: 'abcdef12-3456' });

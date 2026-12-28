@@ -768,7 +768,7 @@ t('화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남
   assert.ok(main.includes("if (rt === 'screen') return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true });"), '화면 확인 길은 readSendChecked 로만 쓴다');
   assert.strictEqual((main.match(/readCanSendScreen\(/g) || []).length, 4, 'main 에서 readCanSendScreen 을 부르는 곳은 readSendChecked 의 gate 뿐이다(글과 슬래시 명령, 하위 세션 이어 지시, 자동 깨움 네 길; 미리 잠금은 lib 의 readSendRouteLock 이 본다)');
   assert.ok(main.includes("READ.readSendChecked(w, head.text, gate, { plain: true, screen: true, tell: true })") && main.includes("const TELL_SCREEN_GATE = (cx) => L.readCanSendScreen(cx);"), '이어 지시도 readSendChecked 로만 쓴다(쓰던 글은 지우지 않는다, 끼워넣기 gate 도 readCanSendScreen 을 거친다)');
-  assert.ok(main.includes("if (L.readScreenOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: arg.auto !== true, screen: true });"), '슬래시 명령도 화면 확인 길로 보낸다. 맡아 둔 명령(auto)은 쓰던 글을 지우지 않는다');
+  assert.ok(main.includes("if (L.readScreenOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: arg.auto !== true, screen: true, auto: arg.auto === true });"), '슬래시 명령도 화면 확인 길로 보낸다. 맡아 둔 명령(auto)은 쓰던 글을 지우지 않는다');
   { // /compact·/clear 뒤 되살린 작업 공간(claudeUp 거짓)의 슬래시 명령(`/model opus` 등): 첫 메시지 길이 nosession 으로 막으므로 화면 확인 길로 가야 한다(보통 글과 같은 판정)
     const T1 = 1700000000000; const st = T1 - 600000;
     const cx = { ...base, claudeUp: false, rawState: 'idle', recAt: T1, ux: 'idle', inN: 7, startAt: st };
@@ -776,7 +776,7 @@ t('화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남
     assert.strictEqual(sc.ux, 'none'); assert.strictEqual(sc.rawState, null);
     assert.strictEqual(L.readCanSend(sc).reason, 'first'); assert.strictEqual(L.readCanSendFirst(sc).reason, 'nosession', '되살린 작업 공간은 첫 메시지 길이 받지 못한다');
     assert.strictEqual(L.readSendRoute(sc, false).route, 'screen', '압축 뒤에는 화면 확인 길');
-    assert.ok(main.includes("if (L.readSendRoute(sc, false).route === 'first') return readSendChecked(w, c.text, (cx) => firstReasonOf(L.readCanSendFirst(cx)));"), '슬래시 명령의 첫 메시지 길도 readSendRoute 가 고른다');
+    assert.ok(main.includes("if (L.readSendRoute(sc, false).route === 'first') return readSendChecked(w, c.text, (cx) => firstReasonOf(L.readCanSendFirst(cx)), { auto: arg.auto === true });"), '슬래시 명령의 첫 메시지 길도 readSendRoute 가 고른다');
     assert.ok(!main.includes("if (scan.reason === 'first' && sc.rawState == null && sc.ux === 'none') return readSendChecked("), '첫 메시지 꼴이라고 무조건 첫 메시지 길로 보내지 않는다');
   }
 });
@@ -812,7 +812,7 @@ t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는
   assert.strictEqual(L.readForceOk(L.readCanSend({ ...touched, claudeUp: false }), { ...touched, claudeUp: false }), true, '시작 때 되살린 작업 공간은 claudeUp 이 늘 거짓이다: 답변 기록이 있으면 넘긴다');
   assert.strictEqual(L.readForceOk(L.readCanSend({ ...touched, knownName: '' }), { ...touched, knownName: '' }), false, 'claude 이름을 기억하지 못했으면 넘기지 않는다');
   assert.strictEqual(L.readForceBase({ ...touched, claudeUp: false, bracketed: false }), 'nosession'); assert.strictEqual(L.readForceBase(null), 'nosession');
-  assert.ok(/const baseOf = screen \? L\.readScreenBase : clear \|\| upOk \? L\.readForceBase : L\.readFirstBase;/.test(main) && main.includes('if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx), { upOk: true });'), '답변 직후 판정을 통과한 슬래시 명령은 claudeUp 을 보지 않는다(되살린 작업 공간)');
+  assert.ok(/const baseOf = screen \? L\.readScreenBase : clear \|\| upOk \? L\.readForceBase : L\.readFirstBase;/.test(main) && main.includes('if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx), { upOk: true, auto: arg.auto === true });'), '답변 직후 판정을 통과한 슬래시 명령은 claudeUp 을 보지 않는다(되살린 작업 공간)');
   assert.ok(/ctx: screen \? L\.readScreenCtx\(readCtxOf\(w, n\)\) : clear \|\| upOk \? \{ \.\.\.readCtxOf\(w, n\), claudeUp: true \} : readCtxOf\(w, n\)/.test(main), '붙여넣은 뒤 확인도 같은 공통 조건을 쓴다');
   assert.ok(/const g = gate\(readCtxOf\(w, Date\.now\(\)\)\); if \(g\.ok\) \{ snap = sn; break; \} if \(g\.reason !== 'settling'\) return \{ ok: false, reason: 'force-cleared' \};/.test(main), '지운 뒤에는 출력이 조용해질 때까지 기다린다');
 });
