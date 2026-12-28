@@ -131,7 +131,6 @@
 | start-visible | app/lib/layout.js | `function startVisible(o) {` | 새 시작 화면을 보일지 판정한다(R51). 화면은 `startSync`(renderer-read.js)가 맞춘다 |
 | read-relay | app/renderer/renderer-read.js | `function readRelayEl(` | 전달 표지를 접힌 한 줄로 그린다(R48). 해석은 `talkMarks` |
 | read-react-log | app/lib/surface-talk.js | `function feedbackLine(` | 반응 기록 한 줄을 만든다(R47). main 의 `read:react` 가 덧붙인다 |
-
 ### 조심할 곳 (@MX:WARN)
 | 자리 | 파일 | 붙일 자리 | 이유 |
 |---|---|---|---|
@@ -141,7 +140,6 @@
 | readCanSendBusy 본문 | app/lib/list-send.js | `function readCanSendBusy(c, o) {` | 해시 고정. 권한 확인 창에 글이 들어갈 수 있다 |
 | 앱 글을 입력줄에 넣는 입구 | app/main/open-past.js | `function deliverPrompt(w, raw, opts) {` | 읽기 화면이 켜졌는지에 따라 터미널 쓰기와 채울 글 띠 대기열이 갈린다. 잘못 고치면 사용자 몰래 글이 입력줄에 들어간다 |
 | 활동 기록 줄이기 | scripts/talk-log.sh | `def shrink():` | 잠금을 잡고 읽어 오래된 줄을 버린다. 잠금 규칙을 어기면 동시에 쓰는 훅끼리 줄이 깨진다 |
-
 ## 파일과 데이터
 - `data/state/app/<sid>.talk.jsonl`(대화), `.act.jsonl`(활동), `.sess`(세션 시작 표지), `.ctx`(컨텍스트). 모두 훅이나 상태줄 명령이 쓴다. 환경 변수: `MARU_APP_SESSION`(앱 세션 표지), `MARU_NO_TALK_LOG=1`(기록 끔), `AGENT_REFLECTING`(회고 중 끔). `CLAUDE_CODE_ENTRYPOINT=sdk-cli` 이면 기록하지 않는다.
 - IPC(`app/preload.js`): `talk:get`, `read:send`, `read:menu-pick`, `read:survey-pick`, `read:stop`, `read:restart`, `read:commands`, `read:on`, `read:snap`, `read:mark`, `read:copy`, `read:paste-image`, `read:paste-bytes`, `read:paste-drop`, `read:fill-take`, `read:fill-drop`, `read:drop-paths`.
