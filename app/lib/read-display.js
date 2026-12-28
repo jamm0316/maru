@@ -627,6 +627,8 @@ const PDF_FRAME_URLS = new Map([
 function pdfFrameKey(u) { if (typeof u !== 'string') return null; const k = PDF_FRAME_URLS.get(u); return k === undefined ? null : k; }
 const PDF_FRAME_CSP = "default-src 'none'; script-src maru-mm://pdf; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
 const PDF_BYTES_MAX = 50 * 1024 * 1024; // 앱 안에서 그리는 PDF 크기 상한
+// @MX:ANCHOR [pdf-link] PDF 속 링크로 열 주소 확인
+// @MX:SPEC docs/specs/file-preview.md
 // PDF 속 링크로 열 주소: http·https·mailto 만, 아이디·비밀번호가 든 주소와 제어 문자는 거절. 아니면 null
 function pdfLinkUrl(u) {
   if (typeof u !== 'string' || !u || u.length > 2000 || /[\p{Cc}\p{Cf}\s]/u.test(u)) return null;

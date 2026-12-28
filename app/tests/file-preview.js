@@ -1,5 +1,6 @@
 'use strict';
-// PDF 미리보기: 다시 그리기, 글자 층, 링크(docs/specs/file-preview.md R4)
+// @MX:NOTE PDF 미리보기 시험: 다시 그리기, 글자 층, 링크
+// @MX:SPEC docs/specs/file-preview.md
 const { assert, L, t, srcText } = require('./helpers');
 t('PDF 보기: 누른 링크는 http·https·mailto 만 열고(pdfLinkUrl), 틀은 폭이 바뀌면 다시 그리고 글자 층을 얹는다', () => {
   assert.strictEqual(L.pdfLinkUrl('https://example.com/a?b=1#c'), 'https://example.com/a?b=1#c');
