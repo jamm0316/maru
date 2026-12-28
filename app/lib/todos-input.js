@@ -513,11 +513,12 @@ function tellLogClean(a) {
   return a.filter((e) => e && Number.isSafeInteger(e.at) && e.at > 0 && TELL_LOG_RS.includes(e.r)).slice(-5)
     .map((e) => ({ at: e.at, r: e.r, ...(typeof e.why === 'string' && /^[a-z]{1,12}$/.test(e.why) ? { why: e.why } : {}) }));
 }
-// 하위 세션 열기 결과 기록(main 의 openLogSet)을 저장할 모양으로(순수): 최상위(총괄) 작업 공간에만, 최근 5개. why 는 거절 까닭 코드(소문자·- 만). child.py open 이 읽는다(child R35)
+// 하위 세션 열기 결과 기록(main 의 openLogSet)을 저장할 모양으로(순수): 최상위(총괄) 작업 공간에만, 최근 OPEN_LOG_MAX 개. why 는 거절 까닭 코드(소문자·- 만). child.py open 이 읽는다(child R35)
 const OPEN_LOG_RS = ['opened', 'asking', 'refused', 'renamed']; // renamed: 이름 바꾸기 요청(rename.md)의 결과. 거절은 refused 를 같이 쓴다
+const OPEN_LOG_MAX = 40; // 이름 바꾸기 여러 건(1분 30건)을 한꺼번에 해도 child.py 가 읽기 전에 결과가 밀리지 않게
 function openLogClean(a) {
   if (!Array.isArray(a)) return [];
-  return a.filter((e) => e && Number.isSafeInteger(e.at) && e.at > 0 && OPEN_LOG_RS.includes(e.r)).slice(-5)
+  return a.filter((e) => e && Number.isSafeInteger(e.at) && e.at > 0 && OPEN_LOG_RS.includes(e.r)).slice(-OPEN_LOG_MAX)
     .map((e) => ({ at: e.at, r: e.r, ...(typeof e.why === 'string' && /^[a-z][a-z-]{0,23}$/.test(e.why) ? { why: e.why } : {}), ...(e.r === 'opened' && validStableId(e.id) ? { id: e.id } : {}) })); // id: 연 하위 세션(R41)
 }
 const WS_ID_RE = /^[0-9a-f]{16}$/;
@@ -849,7 +850,7 @@ const api = {
   TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, RESUME_RECENT_MS, RETRY_TTL_MS, validSessionUuid, validSrcCwd, parseTodoSrc,
   readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptFind, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, claudeSeenStep,
   RESTART_TICKET_MS, restartTicketOk, ENDED_RESUME_SLACK_MS, endedResumeRecent, endedResumeVerdict, isShellProcessName, isUserInput, bpStep, claudeUpAfter,
-  READY_QUIET_MS, fillStep, retryCheck, sessionUuidOf, workspacesToSave, tellLogClean, TELL_LOG_RS, openLogClean, OPEN_LOG_RS, validStableId, validWsId, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS,
+  READY_QUIET_MS, fillStep, retryCheck, sessionUuidOf, workspacesToSave, tellLogClean, TELL_LOG_RS, openLogClean, OPEN_LOG_RS, OPEN_LOG_MAX, validStableId, validWsId, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS,
   pickAliveAt, startupMode, resumeFailureDecision, noteVisible, clearPrevSid, prevSidDrop, shouldDropPrev, decideRestore, childResumePick, fillNoticeKey, cleanQuestText,
   isSafeQuestStart, imeCanReset, isShiftEnter, isNewlineKey, isLineNavKey, isBufNavKey, isPromptBorder, promptEdgeRows, bufNavSeq, isStepKey, isFoldKey,
   foldTarget, stepTarget, arrowInput, isClaudeUi, keyToSeq, DROP_MAX, DROP_PATH_MAX, validDropPath, shellQuote, buildDropPaste, buildDropText,

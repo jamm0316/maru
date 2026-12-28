@@ -48,6 +48,8 @@ t('이름 바꾸기: child.py 요청부터 앱이 바꾸고 답하기까지(실�
     assert.strictEqual(o.co[0][0], 0, o.co[0][1]); assert.strictEqual(o.co[1]['work/sso'].title, 'SSO 교체'); assert.strictEqual(o.co[2], false, '회사 일감은 회사 칸에만 적는다');
     assert.deepStrictEqual(o.coOnly, ['gone', true], '회사 칸은 개인 일감을 못 바꾼다');
     assert.deepStrictEqual(o.broken, ['save', '새 블로그', '{깨짐'], '깨진 파일 위에 쓰지 않는다');
+    assert.deepStrictEqual(o.cfgBroken, ['save', '{}'], '프로젝트 설정을 못 읽으면 둘 다 바꾸지 않는다');
+    assert.deepStrictEqual(o.many, Array(12).fill(0), '한꺼번에 여러 건이어도 모두 결과를 읽는다');
     assert.ok(o.silent[0] === 4 && o.silent[1].includes('답이 아직 없습니다'));
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });

@@ -414,7 +414,7 @@ function openLogSet(id, reqAt, r, why, kid) { // kid: 연 하위 세션 id(child
   const w = id ? wsOf(id) : null;
   if (!w || !Number.isSafeInteger(reqAt)) return;
   const list = (Array.isArray(w.openLog) ? w.openLog : []).filter((x) => x.at !== reqAt);
-  w.openLog = [...list, { at: reqAt, r, ...(why ? { why } : {}), ...(kid ? { id: kid } : {}) }].slice(-5);
+  w.openLog = [...list, { at: reqAt, r, ...(why ? { why } : {}), ...(kid ? { id: kid } : {}) }].slice(-L.OPEN_LOG_MAX);
   WS.wsChanged(true);
 }
 // 이어 지시 결과 기록: 요청 시각(reqAt)마다 하나, 최근 5개. workspaces.json 에 저장되어 child.py tell(보낸 쪽)·maru ws list 가 읽는다. 앱을 다시 켜면 비운다(대기열이 메모리에만 있다)

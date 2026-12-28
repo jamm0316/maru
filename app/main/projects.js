@@ -166,6 +166,7 @@ function renameKey(space, key, title) {
   if (st.data[key] && st.data[key].mergedInto) return { ok: false, reason: 'gone' }; // 합쳐진 일감은 목록에 없다
   const next = L.stateWithTitle(st.data, key, t);
   if (!next || !L.projectStateFits(next)) return { ok: false, reason: 'save' };
+  if (!load(owner).cfg.ok) return { ok: false, reason: 'save' }; // 설정을 못 읽으면 직접 만든 프로젝트인지 알 수 없다
   const old = itemOf(owner, key);
   const cfg = old ? L.pjPatch(load(owner).cfg.data, key, { name: t }) : null;
   if (cfg && (!cfg.ok || !saveCfg(owner, cfg.data))) return { ok: false, reason: 'save' };

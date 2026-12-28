@@ -41,6 +41,8 @@ async function run(args, lead, extra) {
   out.co = [await run(['project-rename', 'work/sso', 'SSO 교체'], lead), json(path.join(CO, 'project-state.json')), 'work/sso' in json(path.join(D, 'project-state.json'))];
   const PJ = require('../main/projects'); out.coOnly = [PJ.renameKey('company/acme', 'career/apply', '못 바꿈').reason, PJ.renameKey('company/acme', 'work/sso', 'SSO 다시').ok];
   fs.writeFileSync(path.join(D, 'project-state.json'), '{깨짐'); out.broken = [PJ.renameKey('me', 'blog/blog', '깨진 위').reason, json(path.join(D, 'project-config.json')).items['blog/blog'].name, fs.readFileSync(path.join(D, 'project-state.json'), 'utf8')];
+  { const cf = path.join(D, 'project-config.json'); const was = fs.readFileSync(cf, 'utf8'); fs.writeFileSync(path.join(D, 'project-state.json'), '{}'); fs.writeFileSync(cf, '{broken'); PJ.forget(); out.cfgBroken = [PJ.renameKey('me', 'blog/blog', '못 바꿈').reason, fs.readFileSync(path.join(D, 'project-state.json'), 'utf8')]; fs.writeFileSync(cf, was); PJ.forget(); }
+  out.many = (await Promise.all(Array.from({ length: 12 }, (_, i) => run(['ws-rename', kid.id, '한꺼번에 ' + i], lead)))).map((r) => r[0]);
   answer = false; out.silent = await run(['ws-rename', kid.id, '답 없음'], lead);
   console.log('RESULT ' + JSON.stringify(out)); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
