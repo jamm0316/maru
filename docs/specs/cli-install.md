@@ -27,7 +27,7 @@
 - R24. 앱이 띄우는 세션은 `--with-cli` 링크가 없어도 `maru` 명령을 쓸 수 있다: `maru-claude.sh` 가 `$MARU_HOME/bin` 을 PATH 맨 뒤에 붙인다. 사용자가 이미 둔 `maru` 가 앞선다.
 - R25. 배포본에는 마루 개발용 지침과 이 저장소 전용 에이전트를 싣지 않는다. CLAUDE.md·CLAUDE.en.md 의 `maru:dev:begin`~`maru:dev:end` 구역은 `app/tools/strip-dev.js` 가 서명 전에 빼고(구역이 없거나 짝이 안 맞으면 빌드 실패), 에이전트는 `app/package.json` 의 filter 가 뺀다. 남는 에이전트는 `expert`·`scout`·`worker` 셋이다. `verify-bundle.js` 가 다시 본다.
 - R26. CLAUDE.md 마루 블록에 「답하고 일하는 기본 방식」(결론부터, 원인부터, 이유와 대가, 고르기 전에는 고치지 않기)을 싣는다. 사용자가 정한 선호가 먼저다. 누구에게나 맞는 것만 넣고 호칭·말투·보고서 양식 같은 취향은 기억에 둔다.
-- R27. `.claude/settings.json` 은 읽기만 하는 `maru` 명령과 자기 기록(`remember`(같은 문장을 빼는 `--undo` 포함)·`decide`·`project add`)을 `maru …` 꼴로도 허용한다. `open`·`tell`·`ws done`·`schedule add`·설치·삭제는 넣지 않는다.
+- R27. `.claude/settings.json` 은 읽기만 하는 `maru` 명령과 자기 기록(`remember`(같은 문장을 빼는 `--undo` 포함)·`decide`·`project add`·되돌리기 쉬운 이름 바꾸기 `ws rename`·`project rename`)을 `maru …` 꼴로도 허용한다. `open`·`tell`·`ws done`·`schedule add`·설치·삭제는 넣지 않는다.
 
 ## 흐름
 `maru <명령>` 분기:

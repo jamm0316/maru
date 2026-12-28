@@ -10,7 +10,7 @@ const pty = require('node-pty');
 const L = require('../lib');
 const I18N = require('../i18n');
 Object.assign(module.exports, {
-  markIn, claudeUpNow, sendToRenderer, writeFxState, spawnPty, killPty, dirOk, saveWsLater, wsChanged, addWorkspace, initWorkspaces, claudeFound, derivedState,
+  markIn, claudeUpNow, sendToRenderer, writeFxState, spawnPty, killPty, dirOk, saveWsLater, wsChanged, renameWs, addWorkspace, initWorkspaces, claudeFound, derivedState,
   trackUnread, activate, phoneUnask, showWindow, newWorkspaceFlow, pickNewFolder, newFolderDefault, createNewWorkspace, closeWorkspace, ensureLead, confirmQuit, cleanup, createTray, refreshTray, checkSmoke, syncMenu, buildMenu,
   createWindow, dropPromptFile
 });
@@ -308,6 +308,15 @@ function saveCompanyWs(keep) {
 }
 function saveWsLater() { if (!saveTimer) saveTimer = setTimeout(saveWsNow, 1000); } // 활성 전환은 1초 모아서 저장
 const saveWs = saveWsNow;
+// 작업 공간 이름 바꾸기: 맥 화면(ws:rename)·폰 목록·마루의 이름 바꾸기 요청(rename.md)이 함께 쓴다 -> { ok, title } | { ok: false, reason: 'title' }
+function renameWs(w, title) {
+  const clean = L.cleanWsTitle(title);
+  if (!clean) return { ok: false, reason: 'title' };
+  w.phoneNew = false; // 사용자가 지은 이름을 폰의 첫 말이 덮지 않는다(mobile R26)
+  const next = L.uniqueTitle(clean, [...wss.values()].filter((o) => o !== w).map((o) => o.title));
+  if (next !== w.title) { w.title = next; wsChanged(true); } // 즉시 저장 + 화면·메뉴·트레이 갱신. 같은 제목이면 아무것도 하지 않는다
+  return { ok: true, title: next };
+}
 // structural: true = 목록이 바뀜(즉시 저장), 'active' = 활성만 바뀜(1초 뒤 저장), false = 상태만 바뀜.
 function wsChanged(structural) {
   if (structural === true) saveWsNow(); else if (structural === 'active') saveWsLater();

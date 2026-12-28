@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
-Object.assign(module.exports, { nameOf, memList, memOne, memWrite, memShare, roomSync, noteSessions, create, start, openChat, setChat, detail, list, patch, forget, pickFolder });
+Object.assign(module.exports, { nameOf, memList, memOne, memWrite, memShare, roomSync, noteSessions, create, start, openChat, setChat, detail, list, patch, renameKey, forget, pickFolder });
 const ST = require('./state');
 const { S, ROOT, PERSIST, SMOKE, TEST_UI, wss, wsOf, wsOrder, PROMPT_DIR, proj } = ST;
 const SYS = require('./system');
@@ -149,6 +149,30 @@ function patch(key, p) {
   if (!saveCfg(space, r.data)) return { ok: false, reason: 'save' };
   if (hasOwn(q, 'dir')) draft = null;
   changed(); return { ok: true };
+}
+
+// 마루가 말로 시켜 이름을 바꾼다(rename.md). space: 요청한 마루의 칸(지금 화면이 보는 칸이 아니다). 일감 이름은 주인 칸의 project-state.json, 직접 만든 프로젝트면 project-config.json 의 이름도 함께
+// @MX:ANCHOR [pj-rename-key] 태그/슬러그로 일감과 프로젝트의 이름을 바꾼다
+// @MX:SPEC docs/specs/projects.md
+function renameKey(space, key, title) {
+  if (!usable() || ST.FAKE_PROJ) return { ok: false, reason: 'save' };
+  const t = L.cleanProjectTitle(title); if (!t) return { ok: false, reason: 'title' };
+  const parts = ST.viewSources(space).map((s) => { const r = ST.readHead(path.join(s.data, 'projects.txt'), L.PROJ_REG_MAX_BYTES); return { space: s.space, data: s.data, registry: r ? L.parseProjectRegistry(r.text, r.truncated) : [] }; });
+  const inReg = parts.some((p) => p.registry.some((r) => r.key === key));
+  const owner = inReg ? L.projectOwnerMap(parts).get(key) : (parts.find((p) => itemOf(p.space, key)) || {}).space; // 등록을 기다리는 프로젝트는 설정에만 있다
+  const src = parts.find((p) => p.space === owner); if (!src) return { ok: false, reason: 'gone' };
+  const file = path.join(src.data, 'project-state.json'); const st = L.readProjectStateFile(file);
+  if (st.status === 'error' || st.status === 'corrupt') return { ok: false, reason: 'save' }; // 못 읽은 파일 위에 쓰지 않는다
+  if (st.data[key] && st.data[key].mergedInto) return { ok: false, reason: 'gone' }; // 합쳐진 일감은 목록에 없다
+  const next = L.stateWithTitle(st.data, key, t);
+  if (!next || !L.projectStateFits(next)) return { ok: false, reason: 'save' };
+  if (!load(owner).cfg.ok) return { ok: false, reason: 'save' }; // 설정을 못 읽으면 직접 만든 프로젝트인지 알 수 없다
+  const old = itemOf(owner, key);
+  const cfg = old ? L.pjPatch(load(owner).cfg.data, key, { name: t }) : null;
+  if (cfg && (!cfg.ok || !saveCfg(owner, cfg.data))) return { ok: false, reason: 'save' };
+  if (!L.saveProjectState(file, next)) { if (cfg) saveCfg(owner, L.pjPatch(load(owner).cfg.data, key, { name: old.name }).data); return { ok: false, reason: 'save' }; }
+  ST.loadProjState(); ST.recomputeProjects(); changed(); ST.refresh();
+  return { ok: true, title: t };
 }
 
 // 대화를 여는 폴더: 고른 폴더, 없으면 이 칸 data 의 project-files/<태그>/<슬러그>(래퍼가 총괄의 CLAUDE.md 를 뺀다)

@@ -46,6 +46,7 @@
 | 백업과 되살리기 | [backup.md](backup.md) | `app/lib/backup.js`, `app/main/backup.js`, `app/renderer/renderer-settings.js` | `app/tests/backup.js` |
 | 앱 오류 기록과 진단 파일 | [diag.md](diag.md) | `app/lib/diag.js`, `app/main/diag.js`, `app/renderer/renderer-settings.js` | `app/tests/diag.js` |
 | 앱 안 알림(토스트, 종 단추 모아 보기, 누르면 그 자리로) | [notices.md](notices.md) | `app/lib/notices.js`, `app/main/notices.js`, `app/renderer/renderer-notices.js`, `scripts/lib.sh` | `app/tests/notices.js`, `scripts/test-notices.sh` |
+| 말로 시키는 이름 바꾸기(하위 세션·일감·프로젝트) | [rename.md](rename.md) | `scripts/child.py`, `app/lib/rename.js`, `app/main/children.js`, `app/main/projects.js` | `app/tests/child-rename.js` |
 | 화면 글 찾기(⌘F, 읽기 화면 대화) | [find.md](find.md) | `app/lib/find-text.js`, `app/renderer/renderer-find.js`, `app/main/workspaces.js` | `app/tests/find.js` |
 | 모바일 화면(폰에서 맥 마루에 붙기, 짝짓기, 허용 목록) | [mobile.md](mobile.md) | `app/lib/mobile.js`, `app/main/mobile.js` | `app/tests/mobile.js` |
 

@@ -22,6 +22,7 @@ require('./tests/cc-screen');
 require('./tests/widgets');
 require('./tests/reset');
 require('./tests/child-tell-done');
+require('./tests/child-rename');
 require('./tests/child-ask');
 require('./tests/send-project');
 require('./tests/tips');

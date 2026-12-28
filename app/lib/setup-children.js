@@ -1984,7 +1984,7 @@ const api = {
   syncPayload, syncClaudeMd, managedAction, appendSyncLog, parseOnboarded, firstMeetingGate, firstMeetingPaste, MCP_FILL_TEXT, mcpFillPaste, probeMemoryDir, defaultSetupState,
   validateSetupState, parseSetupState, loadSetupState, saveSetupState, deriveSetupState, mergeProfile, setupStage, setupUnfinished, PREREQ_IDS, childPath,
   findInPath, modelPrereqs, prereqsReady, nvmVersionDirs, claudeCandidates, CLAUDE_PROBE_CMD, parseClaudeProbe, SETUP_INSTALL_CMD, SETUP_KINDS,
-   firstMeetingBanner, memoryFresh,CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, cleanPromptText,
+   firstMeetingBanner, memoryFresh,CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_FUTURE_MS, REQ_KEY_RE, REQ_NAME_RE, cleanPromptText,
   validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile,
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,

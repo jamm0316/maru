@@ -26,10 +26,7 @@ function open(space, title, sid) {
   return { ok: true, id: w.id };
 }
 function rename(w, title) {
-  const clean = L.cleanWsTitle(title); if (!clean) return { ok: false, reason: 'title' };
-  w.phoneNew = false; const next = L.uniqueTitle(clean, wsOrder().filter((o) => o !== w).map((o) => o.title));
-  if (next !== w.title) { w.title = next; WS.wsChanged(true); }
-  return { ok: true, id: w.id };
+  const r = WS.renameWs(w, title); return r.ok ? { ok: true, id: w.id } : r;
 }
 const scopeOf = (space) => { const real = rootDir(); return real ? { cwd: ROOT, real, space } : null; };
 function past(id) {
