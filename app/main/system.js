@@ -743,14 +743,7 @@ ipcMain.handle('read:open-path', async (e, id, token) => {
 ipcMain.handle('ws:rename', (e, id, title) => {
   const w = wsFrom(e, id);
   if (!w) return { ok: false, reason: 'invalid' };
-  const clean = L.cleanWsTitle(title);
-  if (!clean) return { ok: false, reason: 'title' };
-  w.phoneNew = false; // 사용자가 지은 이름을 폰의 첫 말이 덮지 않는다(mobile R26)
-  const next = L.uniqueTitle(clean, [...wss.values()].filter((o) => o !== w).map((o) => o.title));
-  if (next === w.title) return { ok: true, title: w.title }; // 같은 제목이면 아무것도 하지 않는다
-  w.title = next;
-  WS.wsChanged(true); // 즉시 저장 + 화면·메뉴·트레이 갱신
-  return { ok: true, title: next };
+  return WS.renameWs(w, title);
 });
 // 작업 공간 순서 바꾸기: beforeId 는 같은 형제 묶음(최상위끼리·한 부모의 자식끼리)의 id 이거나 null(묶음 맨 끝). 검증·계산은 L.reorderWs. 같은 Map 을 비우고 다시 넣어 순서만 바꾼다(객체는 그대로)
 ipcMain.handle('ws:reorder', (e, id, beforeId) => {

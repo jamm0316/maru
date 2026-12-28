@@ -514,7 +514,7 @@ function tellLogClean(a) {
     .map((e) => ({ at: e.at, r: e.r, ...(typeof e.why === 'string' && /^[a-z]{1,12}$/.test(e.why) ? { why: e.why } : {}) }));
 }
 // 하위 세션 열기 결과 기록(main 의 openLogSet)을 저장할 모양으로(순수): 최상위(총괄) 작업 공간에만, 최근 5개. why 는 거절 까닭 코드(소문자·- 만). child.py open 이 읽는다(child R35)
-const OPEN_LOG_RS = ['opened', 'asking', 'refused'];
+const OPEN_LOG_RS = ['opened', 'asking', 'refused', 'renamed']; // renamed: 이름 바꾸기 요청(rename.md)의 결과. 거절은 refused 를 같이 쓴다
 function openLogClean(a) {
   if (!Array.isArray(a)) return [];
   return a.filter((e) => e && Number.isSafeInteger(e.at) && e.at > 0 && OPEN_LOG_RS.includes(e.r)).slice(-5)
