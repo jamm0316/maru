@@ -4,11 +4,12 @@
 # 시험: 가짜 모델로 자리 찜·판단과 고르기·끄기, 도구 훅에서 넣기·고치기 직전 멈춤·다음 글에 넣기를 본다. 모든 파일은 mktemp 에 둔다.
 SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 T=$(mktemp -d) || exit 1
-trap 'pkill -f "mempick.py warm $T" 2>/dev/null; rm -rf "$T"' EXIT
+trap 'pkill -f "mempick.py (warm|boot) $T" 2>/dev/null; rm -rf "$T"' EXIT
 pass=0; fail=0
 ok() { if [ "$1" = "$2" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $3: got [$1] want [$2]"; fi; }
 SID=abcdef12-0000
-export MARU_PICK_READY=0.3
+mkdir -p "$T/bin"; ln -s "$(command -v python3)" "$T/bin/python3"; export PATH="$T/bin:/usr/bin:/bin"   # 진짜 claude 를 띄우지 않는다
+export MARU_PICK_READY=0.3 MARU_PICK_SLOTS=1   # 자리 수를 정해 두지 않으면 빈 번호의 자리를 새로 띄운다(찬 시작). 그 시험만 자리 수를 따로 준다
 cat > "$T/fake.py" <<'F'
 #!/usr/bin/env python3
 # 가짜 모델: 한 줄에 한 번 답한다. 첫 물음에는 FAKE_NEED, 후보가 온 물음에는 FAKE_OUT. 답마다 FAKE_SLEEP 초 걸린다
@@ -42,7 +43,7 @@ ready() { for _ in $(seq 50); do [ -f "$ST/pick/pool-${1:-0}.at" ] && break; sle
 stopall() { pkill -f "mempick.py warm $T"; sleep 0.5; }
 today=$(date +%Y%m%d); STAT="$ST/pick/stat.$today"; LATE="$ST/pick/late"
 
-ok "$(start)" "False" "띄워 둔 것이 없으면 맡기지 못함"
+ok "$(start)" "False" "띄워 둔 것이 없고 모델 프로그램도 없으면 맡기지 못함"
 export FAKE_OUT='{"feedback-worktree.md": 2, "없는-파일.md": 3, "project-deploy.md": 3, "reference-lunch.md": 1}'
 warm; ready; warm; sleep 0.5
 ok "$(pgrep -f "mempick.py warm $T" | wc -l | tr -d ' ')" "1" "자리마다 지킴이는 하나"
@@ -73,7 +74,7 @@ FAKE_NEED='설명만 있음' warm; ready
 ok "$(start) $(take 3)$(grep -c '^bad ' "$STAT")" "True 1" "읽지 못한 답은 아무것도 넣지 않음"
 stopall
 # 두 자리: 두 세션이 함께 맡기면 서로 다른 자리에서 둘 다 답을 받는다
-export FAKE_SLEEP=1; warm 0; warm 1; ready 0; ready 1
+export MARU_PICK_SLOTS=2 FAKE_SLEEP=1; warm 0; warm 1; ready 0; ready 1
 ok "$(start) $(start other-session-9) $(start third-session-1)" "True True False" "자리 둘에 셋이 오면 하나는 맡기지 못함"
 ok "$(take 0)|$(take 3.5)|$(take 3 other-session-9)" "|m:project-deploy.md m:feedback-worktree.md|m:project-deploy.md m:feedback-worktree.md" "아직이면 바로 빈 목록, 기다리면 받음, 둘은 따로 답함"
 ready 0; ready 1
@@ -153,9 +154,32 @@ m=lambda f:{"doc":{"kind":"memory","file":f,"id":"m:"+f}}
 j={"doc":{"kind":"journal","file":"j","id":"j:1"}}
 res=[m("x.md"),j]; c=[m("x.md"),m("y.md")]
 print([r["doc"]["id"] for r in recall.apply_picks(res,c,["y.md","z.md"])], [r["doc"]["id"] for r in recall.apply_picks(res,c,[])])' "$SCRIPTS")" "['m:y.md', 'j:1'] ['j:1']" "apply_picks"
+# 찬 시작: 쉬는 동안 지킴이가 모두 끝난 뒤의 첫 글. 그 자리에서 띄워 그 글을 첫 일로 준다
+stopall; export MARU_PICK_SLOTS=2 MARU_PICK_IDLE=20 FAKE_SLEEP=0.3; b0=$(grep -c '^busy ' "$STAT")
+cold() { MARU_PICK_FAKE="$T/fake.py" start "$1"; }
+ms() { python3 -I -c "import time; print(int(time.time() * 1000))"; }
+t0=$(ms); r=$(MARU_ROOM=x cold cold-aaaa-1); t1=$(ms)
+ok "$r $([ $((t1 - t0)) -lt 900 ] && echo fast)" "True fast" "띄워 둔 자리가 없으면 새로 띄워 맡기고 기다리지 않는다"
+ok "$(take 5 cold-aaaa-1)" "m:project-deploy.md m:feedback-worktree.md" "새로 띄운 자리가 첫 글에 답한다"
+ready 0
+ok "$(cold cold-aaaa-2) $(cold cold-aaaa-3) $(take 5 cold-aaaa-2)|$(take 5 cold-aaaa-3)" "True True m:project-deploy.md m:feedback-worktree.md|m:project-deploy.md m:feedback-worktree.md" "뜬 자리는 그대로 쓰고, 모자라면 빈 자리를 하나 더 띄운다"
+ok "$(pgrep -f "mempick.py boot $T" | wc -l | tr -d ' ') $(grep -c '^busy ' "$STAT")" "2 $b0" "지킴이는 자리 수를 넘지 않고 자리 없음도 늘지 않는다"
+ready 0; ready 1; pkill -f "mempick.py boot $T"; sleep 0.5
+( cold cold-aaaa-4 & cold cold-aaaa-5 & cold cold-aaaa-6 & wait ) >/dev/null; sleep 2.5
+ok "$(pgrep -f "mempick.py boot $T" | wc -l | tr -d ' ') $(grep -l '"wait"' "$LATE"/cold-*.json 2>/dev/null | wc -l | tr -d ' ')" "2 0" "셋이 한꺼번에 띄워도 지킴이는 둘이고, 못 얻은 글은 기다리는 표지를 남기지 않는다"
+pkill -f "mempick.py boot $T"; sleep 0.5; unset MARU_PICK_IDLE
+ok "$(pgrep -f "$T/fake.py" | wc -l | tr -d ' ')" "0" "새로 띄운 지킴이도 끝나면 모델 프로그램을 치운다"
+# 띄운 프로그램이 곧바로 끝나거나 실행되지 않으면 기다리는 표지를 지우고, 한동안 낱말 검색으로 돌아간다
+printf '#!/bin/sh\nexit 1\n' > "$T/dead.sh"; chmod +x "$T/dead.sh"
+for f in "$T/dead.sh" "$T/nope"; do
+  rm -f "$ST/pick/cold.bad"
+  r=$(MARU_PICK_FAKE="$f" start cold-bbbb-1); sleep 1; pkill -f "mempick.py boot $T"; sleep 0.3
+  ok "$r $(ls "$LATE" | grep -c '^cold-bbbb-1.json$') $(MARU_PICK_FAKE="$f" start cold-bbbb-2)" "True 0 False" "프로그램이 답을 못 내면 표지를 지우고 다음 글은 낱말 검색 (${f##*/})"
+done
+rm -f "$ST/pick/cold.bad"
 # mem-pick.sh: 훅은 바로 돌아오고(떼어 냄) 자리 수만큼 지킴이가 뜬다
 D=$(mktemp -d); mkdir -p "$D/state"
-t0=$(date +%s); echo '{"session_id":"abcdef12-0000"}' | MARU_DATA="$D" MARU_PICK_FAKE="$T/fake.py" MARU_PICK_IDLE=5 bash "$SCRIPTS/mem-pick.sh"; rc=$?; t1=$(date +%s)
+t0=$(date +%s); echo '{"session_id":"abcdef12-0000"}' | MARU_DATA="$D" MARU_PICK_SLOTS=3 MARU_PICK_FAKE="$T/fake.py" MARU_PICK_IDLE=5 bash "$SCRIPTS/mem-pick.sh"; rc=$?; t1=$(date +%s)
 ok "$rc" "0" "mem-pick.sh exit 0"
 ok "$([ $((t1 - t0)) -le 2 ] && echo fast)" "fast" "mem-pick.sh 는 기다리지 않고 돌아온다"
 for _ in $(seq 30); do [ -p "$D/state/pick/pool-2.fifo" ] && break; sleep 0.1; done

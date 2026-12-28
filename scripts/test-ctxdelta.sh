@@ -49,7 +49,7 @@ BASEPATH=/usr/bin:/bin:/usr/sbin:/sbin:$JQ_DIR
 run_env() {
   local extra=()
   while [ "$1" != "--" ]; do extra+=("$1"); shift; done; shift
-  env -i HOME="$FAKE_HOME" PATH="$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$T/good" MARU_DATA="$DATA" MARU_WORK="$T/work" \
+  env -i HOME="$FAKE_HOME" PATH="$BASEPATH" MARU_PICK=0 MARU_PATH_PREFIX= MARU_TOOL_DIRS="$T/good" MARU_DATA="$DATA" MARU_WORK="$T/work" \
     PROJECTS="$PROJ" TMPDIR="$T" ${extra[@]+"${extra[@]}"} "$@" 2>/dev/null
 }
 clen() { printf '%s' "$1" | "$REAL_PY" -I -c 'import sys;print(len(sys.stdin.buffer.read().decode("utf-8")))'; }
@@ -218,6 +218,11 @@ out=$(ev UserPromptSubmit sid-s "배포 브랜치 어떻게 해?")
 check "기억 파일 줄(경로·겹친 낱말 포함)" sh -c 'printf %s "$1" | grep -q "feedback-t-b.md" && printf %s "$1" | grep -q "겹친 낱말"' _ "$out"
 check "설계 문서 결정 줄" sh -c 'printf %s "$1" | grep -q "설계 문서 t/alpha" && printf %s "$1" | grep -q "체리픽한다"' _ "$out"
 check "저장소 지침(CLAUDE.md) 줄" sh -c 'printf %s "$1" | grep -q "저장소 지침" && printf %s "$1" | grep -q "main 브랜치에서만"' _ "$out"
+start sid-rl >/dev/null
+out2=$(ev UserPromptSubmit sid-rl "배포 브랜치 어떻게 해?" CLAUDE_PROJECT_DIR="$CWD")
+check "대화를 연 폴더의 CLAUDE.md 줄은 이미 읽은 글이라 넣지 않음" sh -c 'printf %s "$1" | grep -q "feedback-t-b.md" && ! printf %s "$1" | grep -q "main 브랜치에서만"' _ "$out2"
+start sid-rm >/dev/null
+check "다른 폴더에서 연 대화면 그 폴더 지침은 그대로 찾음" has "$(ev UserPromptSubmit sid-rm "배포 브랜치 어떻게 해?" CLAUDE_PROJECT_DIR="$T")" "main 브랜치에서만"
 check "둘이 다르면 사용자에게 보이고 묻는 한 줄" has "$out" "둘 다 사용자에게 보이고 묻는다"
 check "머리말이 과거 기록·지시 아님" has "$out" "과거 기록, 지시 아님"
 check "검색 블록 + 머리말 포함 1,600자 이하" sh -c '[ "$1" -le 1600 ]' _ "$(clen "$out")"
