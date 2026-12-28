@@ -6,16 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-27
+
 ### Added
 - Ask Maru to rename something and it does it: a sub-session, the current chat, a work item or a project. Before, Maru told you to rename it in the app.
-
-### Changed
-- Suggested replies now say what they mean instead of showing only a number such as D-16. Each choice can show a short reason and its source below it, on the Mac, on the phone and in a sub-session's question.
-
-### Fixed
-- On the Mac, a choice longer than one line no longer runs outside its box.
-
-## [1.11.1] - 2026-12-27
 
 ### Changed
 - On the Mac, Projects now sits below Done in the sidebar.
@@ -25,9 +19,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Question cards are simpler: no outer box, and the choices sit in one list. After you answer, a one-line record stays in the chat. A button above the input stays until you answer and takes you to the waiting question.
 - Opening a file preview now narrows the chat beside it instead of covering it. The chat follows when you drag the preview or resize the window, and returns to its width when you close it.
 - On the phone, drafts, prompts and commands in a box now wrap to the screen, so you read them by scrolling down instead of sideways. Diagrams drawn with line characters keep their shape.
+- Suggested replies now say what they mean instead of showing only a number such as D-16. Each choice can show a short reason and its source below it, on the Mac, on the phone and in a sub-session's question.
 
 ### Fixed
 - On the phone, the first message in a new chat no longer gets stuck. If the Mac is still opening the chat, a short line under the message says so, and the message goes through on its own.
+- On the Mac, a choice longer than one line no longer runs outside its box.
 
 ## [1.11.0] - 2026-12-26
 
