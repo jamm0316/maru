@@ -5,10 +5,11 @@
   window.addEventListener('message', (e) => {
     const pp = prevPdf; if (!pp || !pp.frame.contentWindow || e.source !== pp.frame.contentWindow) return;
     const m = e.data; if (!m || typeof m !== 'object') return;
-    if (m.t === 'pdf-ready') { pp.frame.contentWindow.postMessage({ t: 'pdf', data: pp.bytes, zoom: prevZoom, labels: { loading: T('prev.pdf.loading'), fail: T('prev.pdf.fail'), more: T('prev.pdf.more', { n: 500 }) } }, '*'); prevPdfSync(); }
+    if (m.t === 'pdf-ready') { pp.frame.contentWindow.postMessage({ t: 'pdf', data: pp.bytes, zoom: prevZoom, links: true, labels: { loading: T('prev.pdf.loading'), fail: T('prev.pdf.fail'), more: T('prev.pdf.more', { n: 500 }) } }, '*'); prevPdfSync(); }
     else if (m.t === 'pdf-pick' && prevPinOn && Number.isInteger(m.page) && m.page > 0 && Number.isFinite(m.x) && Number.isFinite(m.y) && Number.isFinite(m.cx) && Number.isFinite(m.cy)) {
       const fr = pp.frame.getBoundingClientRect(); prevPinPick({ page: m.page, x: m.x, y: m.y, text: typeof m.text === 'string' ? m.text : '' }, fr.left + m.cx, fr.top + m.cy);
     } else if (m.t === 'pdf-key' && (m.k === 1 || m.k === -1 || m.k === 0)) prevZoomBy(m.k);
+    else if (m.t === 'pdf-link' && typeof m.url === 'string' && navigator.userActivation.isActive) window.maru.filesPdfLink(m.url).catch(() => { /* 열기 실패는 무시 */ }); // 사람이 누른 때만
     else if (m.t === 'pdf-esc' && !modalOpen()) prevEsc();
     else if (m.t === 'pdf-asset' && Number.isInteger(m.id) && (m.kind === 'cmap' || m.kind === 'font') && typeof m.name === 'string') {
       window.maru.filesPdfAsset(m.kind, m.name).then((d) => { if (prevPdf === pp && pp.frame.contentWindow) pp.frame.contentWindow.postMessage({ t: 'pdf-asset', id: m.id, data: d instanceof Uint8Array ? d : null }, '*'); }).catch(() => { /* 프레임이 시간 초과로 넘어간다 */ });
