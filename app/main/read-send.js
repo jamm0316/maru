@@ -97,6 +97,55 @@ const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 // 첫 메시지(훅 기록이 아직 없는 세션)를 입력창으로 보낸다. 붙여넣기만 쓰고 화면에서 글이 상자 안에 보이는 것을 확인한 뒤에야 Enter 를 보낸다.
 // 반환: { ok:true } | { ok:false, reason }. 이유 first-screen(화면 사전 확인 실패: 아무것도 쓰지 않았다), first-unsent(글은 넣었지만 Enter 는 보내지 않았다), 그 밖에는 L.readCanSendFirst 의 이유
 function firstReasonOf(r) { return r && r.ok === false && r.reason === 'touched' ? { ok: false, reason: 'first-touched' } : r; } // 첫 메시지 길의 touched 는 "마지막 답변 뒤"가 아니라 "claude 를 띄운 뒤" 입력이 있었다는 뜻이다: 이름을 따로 준다
+// ---- 넣은 글을 끝까지 보내기(R56) ----
+// 글을 입력줄에 넣었는데 Enter 를 바로 누르지 못한 모든 길이 여기로 온다. 누를 수 있을 때까지 화면을 되풀이해 읽고, 넣은 글이 상자에 보이는 화면을 받은 같은 틱에서 Enter 를 한 번 쓴다.
+// o = { term, inN(글을 넣은 직후의 입력 횟수), text(실패하면 입력창에 돌려줄 글), match(sn) -> { ok, why }, loose(다르게 그려져도 다른 입력이 없었으면 보낸다), done(sn)(Enter 뒤의 기록), reason }
+// 반환: { ok:true[, queued:true] } | { ok:false, reason }. READ_FINISH_INLINE_MS 안에 끝나지 않으면 { ok:true, later:true } 를 먼저 돌려주고 뒤에서 이어 간다(w.sendPend). 끝나면 렌더러에 read:send-late 로 알린다.
+// 이어 가는 동안 readFirstBusy 를 잡고 있어 다른 글·지시가 끼어들지 않는다. 다른 작업 공간을 보고 있어도 이어 간다(글은 이미 그 세션의 입력줄에 있다)
+function readFinish(w, o) {
+  let late = false; const p = finishLoop(w, o).catch(() => ({ ok: false, reason: o.reason })); w.sendPend = p;
+  p.then((r) => {
+    if (w.sendPend === p) w.sendPend = null;
+    if (!r.ok) w.staleRecAt = 0;
+    if (!late) return; // 부른 쪽이 답을 받는다(readFirstBusy 도 그쪽이 푼다)
+    w.readFirstBusy = false; if (!r.ok) screenFailLog(o.reason, 'late-' + r.why, null, w.space);
+    try { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('read:send-late', w.id, r.ok ? { ok: true, queued: r.queued === true } : { ok: false, text: o.text }); } catch { /* 창이 없다 */ }
+  });
+  return Promise.race([p, sleepMs(L.READ_FINISH_INLINE_MS).then(() => { late = true; return { ok: true, later: true }; })]);
+}
+async function finishLoop(w, o) {
+  const term = o.term;
+  let inN = o.inN; let sig = null; let last; let asked = false; let lastAt = Date.now(); let freeAt = Date.now(); // asked: 앞 화면이 확인 창이었다
+  for (;;) {
+    await sleepMs(L.READ_BUSY_POLL_MS);
+    const same = !!term && w.term === term; const rq = Date.now();
+    const sn = same && !S.closing && !S.quitAsking && !S.restarting ? await readSnapOf(w) : null;
+    // 아래에는 기다리는 곳이 없다: 화면을 받은 같은 틱에서 판정하고 곧바로 쓴다
+    const n = Date.now(); const txt = sn ? L.promptBoxText(sn) : null;
+    if (asked && last === null) inN = w.ptyInN; // 입력 상자가 없는 확인 창에 넣은 답이다: 우리 글이 든 상자는 건드리지 않았다
+    const moved = w.ptyInN !== inN;
+    if (txt !== last) { last = txt; lastAt = n; }
+    const m = sn ? o.match(sn) : { ok: false }; if (m.ok && !moved) sig = txt;
+    const mine = m.ok && (!moved || m.why === 'same' || txt === sig); // 그 뒤 다른 입력(확인 창의 답 등)이 있었으면 상자의 글이 그대로일 때만 우리 글로 본다
+    const box = txt === null ? 'none' : txt === '' ? 'empty' : mine ? 'mine' : o.loose && !moved ? 'filled' : 'other';
+    const v = L.finishSendVerdict({ sameTerm: same && w.term === term, ctx: readCtxBusy(w, n), box, stableMs: n - lastAt, fresh: n - rq <= READ_BUSY_SNAP_MS, freeMs: n - freeAt, typedMs: moved ? n - w.ptyInAt : Infinity });
+    asked = v.hold === true;
+    if (v.act === 'wait') { if (v.hold) freeAt = n; continue; }
+    if (v.act === 'stop') {
+      if (v.why === 'gone' && moved && finishedElsewhere(w, sn, o.text)) return { ok: true }; // 사용자가 그 사이 「세션 화면」 카드에서 Enter 를 눌렀다: 또 보내지 않는다
+      return { ok: false, reason: o.reason, why: v.why };
+    }
+    const queued = readCtxOf(w, n).ux === 'busy';
+    try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: o.reason, why: 'write' }; }
+    o.done(sn); return queued ? { ok: true, queued: true, now: false } : { ok: true };
+  }
+}
+function finishedElsewhere(w, sn, text) { // 상자가 빈 까닭이 「보내짐」인가: 대기열 줄이 보이거나 대화 기록의 마지막 질문이 이 글이다
+  if (sn && L.queueKeyShown(sn.lines)) return true;
+  const nows = (x) => String(x || '').normalize('NFC').replace(/\s+/g, ''); const a = nows(talkLastUserTextOf(w)); const b = nows(text).slice(0, 200);
+  return b !== '' && a.includes(b);
+}
+const freeFirst = (w) => { w.readFirstBusy = !!w.sendPend; }; // 뒤에서 이어 보내는 중이면 계속 잡고 있는다
 async function readSendFirst(w, text) {
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
@@ -116,6 +165,13 @@ async function readSendFirst(w, text) {
     const pasteAt = Date.now();
     try { TUI.write(w, paste, 'read', term); } catch { return { ok: false, reason: 'nosession' }; }
     w.draft = true; w.firstPasteInAt = w.ptyInAt; w.firstPasteInN = w.ptyInN; w.readSendAt = pasteAt; w.typedN = (w.typedN || 0) + 1;
+    const data = paste + '\r';
+    const done = () => {
+      ST.bumpReadStat('sent');
+      if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
+      w.draft = L.draftStep(w.draft, data);
+    };
+    const finish = () => readFinish(w, { term, inN: w.firstPasteInN, text, match: (sn) => L.promptBoxCheck(sn, text), loose: true, done, reason: 'first-unsent' }); // 넣은 글은 끝까지 보낸다(R56)
     const t0 = Date.now();
     for (;;) {
       await sleepMs(L.READ_FIRST_POLL_MS);
@@ -125,16 +181,13 @@ async function readSendFirst(w, text) {
       const n = Date.now();
       const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
       if (v.act === 'wait') continue;
-      if (v.act !== 'send') return { ok: false, reason: 'first-unsent' }; // 붙여넣은 글은 지우지 않는다. w.draft 는 참이라 다음 보내기는 draft 로 막힌다
-      if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: 'first-unsent' }; // Enter 직전에 한 번 더: 그 화면을 요청한 뒤로 출력이 없어야 한다
+      if (v.act !== 'send') return await finish();
+      if (!(w.lastOutputAt < snapAt)) return await finish(); // Enter 직전에 한 번 더: 그 화면을 요청한 뒤로 출력이 없어야 한다
       try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: 'first-unsent' }; }
-      const data = paste + '\r';
-      ST.bumpReadStat('sent');
-      if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
-      w.draft = L.draftStep(w.draft, data);
+      done();
       return { ok: true };
     }
-  } finally { w.readFirstBusy = false; }
+  } finally { freeFirst(w); }
 }
 // ---- 작업 중 보내기(Claude Code 의 대기열에 넣기)와 지금 보내기 ----
 // 가장 중요한 원칙: 앱은 권한 확인 창·선택 창에 사용자 대신 답하지 않는다. 확신이 없으면 보내지 않는다(Enter 가 들어가면 기본 선택지가 눌린다).
@@ -188,23 +241,25 @@ async function readSendBusy(w, text, opts) {
   try {
     const term = w.term;
     if (!term) return { ok: false, reason: 'nosession' };
-    if (L.busyTextRisky(text)) return { ok: false, reason: 'busy-short' }; // 아무것도 쓰지 않았다
-    const pre = tell ? { afterPaste: true } : undefined; // 이어 지시는 쓰던 글을 맡아 두고 넣는다(child R28a): 쓰던 글 추측으로 막지 않고 화면에서 본다
+    const pre = { afterPaste: true }; // 쓰던 글은 맡아 두고 넣는다(child R28a, reading-view R56): 쓰던 글 추측으로 막지 않고 화면에서 본다
     const p0 = L.readCanSendBusy(readCtxBusy(w, Date.now()), pre);
     if (!p0.ok) return busyReasonOf(p0);
     const inN0 = w.ptyInN; let snap = await readSnapOf(w); let stashN = -1;
     const adopt = tell && !!snap && tellLeftIn(w, term, text, snap);
-    if (tell && !adopt && snap && L.stopScreenState(snap).box === 'filled') {
+    if (!adopt && snap && L.stopScreenState(snap).box === 'filled') {
       const st = await tellStash(w, term, snap, inN0, wsOk, () => L.readCanSendBusy(readCtxBusy(w, Date.now()), pre));
-      if (!st.snap) return st.reason === 'left' ? { ok: false, reason: 'busy-unsent' } : st.reason === 'screen' ? { ok: false, reason: 'busy-screen' } : busyReasonOf(st);
+      if (!st.snap) return st.reason === 'left' ? { ok: false, reason: tell ? 'busy-unsent' : 'busy-screen' } : st.reason === 'screen' ? { ok: false, reason: 'busy-screen' } : busyReasonOf(st);
       snap = st.snap; stashN = w.ptyInN;
+    }
+    if (!adopt && L.busyTextRisky(text)) { // 아주 짧은 글·숫자는 확인 창의 답으로 읽힐 수 있다: 빈 입력 상자가 잠시 뒤에도 그대로인지 한 번 더 본다
+      const n1 = w.ptyInN; const ok1 = L.promptBoxCheck(snap).ok; await sleepMs(300); snap = ok1 && w.term === term && w.ptyInN === n1 ? await readSnapOf(w) : null;
     }
     if (!adopt && !L.promptBoxCheck(snap).ok) return { ok: false, reason: 'busy-screen' }; // 아무것도 쓰지 않았다
     if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
     if (!adopt && !L.stashShown(snap)) w.stashHeld = null;
     const p1 = L.readCanSendBusy(readCtxBusy(w, Date.now()), pre); // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
     if (!p1.ok) { if (stashN >= 0) await tellUnstash(w, term, stashN); return busyReasonOf(p1); }
-    if (tell && !adopt && stashN < 0 && w.ptyInN !== inN0) return { ok: false, reason: 'draft' }; // 화면을 읽는 사이 사용자가 쳤다
+    if (!adopt && stashN < 0 && w.ptyInN !== inN0) return { ok: false, reason: 'draft' }; // 화면을 읽는 사이 사용자가 쳤다
     const paste = '\x1b[200~' + text + '\x1b[201~';
     const pasteAt = Date.now();
     if (!adopt) {
@@ -214,6 +269,12 @@ async function readSendBusy(w, text, opts) {
     if (tell) w.tellLeft = { term, text, inN: w.ptyInN, at: adopt ? w.tellLeft.at : pasteAt };
     w.draft = L.draftStep(w.draft, paste); w.readSendAt = pasteAt; // 붙여넣기는 초안이 있는 것으로 센다
     const pasteInN = w.ptyInN; let back = false; // back: 맡아 둔 글이 있어 보낸 뒤 입력줄로 되돌아온다
+    const done = (sn) => {
+      back = !!w.stashHeld || L.stashShown(sn); w.stashHeld = null; if (tell) w.tellLeft = null;
+      if (!tell) ST.bumpReadStat('sent');
+      if (L.shouldDropPrev({ data: paste + '\r', typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
+      w.draft = L.draftStep(w.draft, paste + '\r') || back;
+    };
     const t0 = Date.now();
     for (;;) {
       await sleepMs(L.READ_BUSY_POLL_MS);
@@ -226,15 +287,17 @@ async function readSendBusy(w, text, opts) {
       const boxOk = live && sn ? L.promptBoxCheck(sn, text).ok : false;
       const v = L.busySendVerdict({ elapsedMs: n - t0, boxOk, ctx: readCtxBusy(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, pasteInN });
       if (v.act === 'wait') continue;
-      if (v.act !== 'send') return { ok: false, reason: 'busy-unsent' }; // 붙여넣은 글은 지우지 않는다. w.draft 는 참이라 다음 보내기는 draft 로 막힌다
+      if (v.act !== 'send') {
+        if (tell) return { ok: false, reason: 'busy-unsent' }; // 이어 지시는 children.js 가 다음 번에 마저 보낸다(tellKeepLeft)
+        const r = await readFinish(w, { term, inN: pasteInN, text, match: (x) => L.promptBoxCheck(x, text), loose: true, done, reason: 'busy-unsent' }); // 도구가 막 시작됐거나 턴이 막 끝났다: 넣은 글은 끝까지 보낸다(R56)
+        if (!(r.ok && r.queued)) return r;
+        break;
+      }
       try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: 'busy-unsent' }; }
-      back = !!w.stashHeld || (tell && L.stashShown(sn)); w.stashHeld = null; if (tell) w.tellLeft = null;
+      done(sn);
       break;
     }
     const queuedInN = w.ptyInN;
-    if (!tell) ST.bumpReadStat('sent');
-    if (L.shouldDropPrev({ data: paste + '\r', typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
-    w.draft = L.draftStep(w.draft, paste + '\r') || back;
     if (!wantNow) return { ok: true, queued: true, now: false };
     const t1 = Date.now();
     for (;;) {
@@ -253,7 +316,7 @@ async function readSendBusy(w, text, opts) {
       try { TUI.write(w, L.READ_NOW_KEY, 'read', term); } catch { return { ok: true, queued: true, now: false }; }
       return { ok: true, queued: true, now: true };
     }
-  } finally { w.readFirstBusy = false; }
+  } finally { freeFirst(w); }
 }
 // 이미 대기열에 있는 글을 지금 보낸다(R49): 새 글은 쓰지 않는다. 화면(입력 상자 비어 있음 + 대기열 줄의 ctrl+x ctrl+s 안내)을 받은 같은 틱에서 Ctrl+X Ctrl+S 만 쓴다
 // 이유: gone(대기열이 없다·작업이 끝났다), waiting(확인 창), box(터미널 입력줄에 쓰다 만 글), unsure, invalid, rate, nosession. 확신이 없으면 아무것도 쓰지 않는다
@@ -401,29 +464,33 @@ async function readSendChecked(w, text, gate, opts) {
     }
     w.draft = true; w.firstPasteInAt = w.ptyInAt; w.firstPasteInN = w.ptyInN; w.readSendAt = Date.now();
     if (tell) w.tellLeft = { term, text, inN: w.ptyInN, at: pasteAt }; // Enter 를 보내면 지운다. 남으면 다음 번에 마저 보낸다
-    const t0 = Date.now();
-    for (;;) {
-      await sleepMs(L.READ_FIRST_POLL_MS);
-      const live = w.term === term && wsOk();
-      const snapAt = Date.now();
-      const sn = live ? await readSnapOf(w) : null;
-      if ((clear || screen) && backToWork(w, sn)) return { ok: false, reason: reasonUnsent }; // 붙여넣은 사이에 멎었던 턴이 다시 돈다: Enter 를 누르지 않는다
-      const boxOk = sn ? (plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok) : false;
-      const n = Date.now();
-      const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: screen ? L.readScreenCtx(readCtxOf(w, n)) : clear || upOk ? { ...readCtxOf(w, n), claudeUp: true } : readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
-      if (v.act === 'wait') continue;
-      if (v.act !== 'send') return { ok: false, reason: reasonUnsent }; // 넣은 글은 지우지 않는다
-      if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: reasonUnsent };
-      try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: reasonUnsent }; }
+    const done = (sn) => {
       const data = paste + '\r';
       if (!tell) ST.bumpReadStat('sent');
       if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
       const back = !!w.stashHeld || (tell && L.stashShown(sn)); w.stashHeld = null; // 맡아 둔 글이 입력줄로 되돌아온다
       w.draft = L.draftStep(w.draft, data) || back; sent = true;
       if (tell) w.tellLeft = null;
+    };
+    const unsent = async () => (tell || (opts && opts.auto === true) ? { ok: false, reason: reasonUnsent } : readFinish(w, { term, inN: w.firstPasteInN, text, match: (x) => (plain ? L.promptBoxCheck(x, text) : L.promptBoxSlash(x, text)), loose: plain, done, reason: reasonUnsent })); // 넣은 글은 끝까지 보낸다(R56). 이어 지시와 맡아 둔 명령은 부른 쪽이 다시 한다
+    const t0 = Date.now();
+    for (;;) {
+      await sleepMs(L.READ_FIRST_POLL_MS);
+      const live = w.term === term && wsOk();
+      const snapAt = Date.now();
+      const sn = live ? await readSnapOf(w) : null;
+      if ((clear || screen) && backToWork(w, sn)) return await unsent(); // 붙여넣은 사이에 멎었던 턴이 다시 돈다: 작업 중으로 보고 이어 간다
+      const boxOk = sn ? (plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok) : false;
+      const n = Date.now();
+      const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: screen ? L.readScreenCtx(readCtxOf(w, n)) : clear || upOk ? { ...readCtxOf(w, n), claudeUp: true } : readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
+      if (v.act === 'wait') continue;
+      if (v.act !== 'send') return await unsent(); // 넣은 글은 지우지 않는다
+      if (!(w.lastOutputAt < snapAt)) return await unsent();
+      try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: reasonUnsent }; }
+      done(sn);
       return { ok: true };
     }
-  } finally { w.readFirstBusy = false; if (!sent) w.staleRecAt = 0; }
+  } finally { freeFirst(w); if (!sent) w.staleRecAt = 0; }
 }
 // ---- Esc 로 멈추기(read:stop)와 멈춘 뒤 보내기 ----
 // 원칙: 앱은 권한 확인 창·선택 창에 사용자 대신 답하지 않는다(그 창에서 Esc 는 거절이다). 확신이 없으면 \x1b 을 쓰지 않는다.
@@ -601,6 +668,14 @@ async function readSendStopped(w, text, slash) {
     try { TUI.write(w, paste, 'read', term); } catch { return { ok: false, reason: 'nosession' }; }
     w.stopInN = w.ptyInN; // 앱 자신의 붙여넣기는 멈춤을 깨지 않는다(다른 입력은 아래 firstSendVerdict 가 본다)
     w.draft = true; w.firstPasteInAt = w.ptyInAt; w.firstPasteInN = w.ptyInN; w.readSendAt = pasteAt; w.typedN = (w.typedN || 0) + 1;
+    const done = () => {
+      w.stopOkAt = 0; // 새 턴이 시작된다: 멈춤 정보는 끝났다
+      const data = paste + '\r';
+      ST.bumpReadStat('sent');
+      if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
+      w.draft = L.draftStep(w.draft, data);
+    };
+    const finish = () => readFinish(w, { term, inN: w.firstPasteInN, text, match: (sn) => (slash ? L.promptBoxSlash(sn, text) : L.promptBoxCheck(sn, text)), loose: !slash, done, reason: reasonUnsent }); // 넣은 글은 끝까지 보낸다(R56)
     const t0 = Date.now();
     for (;;) {
       await sleepMs(L.READ_FIRST_POLL_MS);
@@ -610,17 +685,13 @@ async function readSendStopped(w, text, slash) {
       const n = Date.now();
       const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: L.stopUpCtx(L.stoppedCtx(readCtxOf(w, n), stopInfoOf(w)), stopInfoOf(w)), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
       if (v.act === 'wait') continue;
-      if (v.act !== 'send') return { ok: false, reason: reasonUnsent }; // 넣은 글은 지우지 않는다. w.draft 는 참이라 다음 보내기는 draft 로 막힌다
-      if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: reasonUnsent };
+      if (v.act !== 'send') return await finish();
+      if (!(w.lastOutputAt < snapAt)) return await finish();
       try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: reasonUnsent }; }
-      w.stopOkAt = 0; // 새 턴이 시작된다: 멈춤 정보는 끝났다
-      const data = paste + '\r';
-      ST.bumpReadStat('sent');
-      if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
-      w.draft = L.draftStep(w.draft, data);
+      done();
       return { ok: true };
     }
-  } finally { w.readFirstBusy = false; }
+  } finally { freeFirst(w); }
 }
 // ---- 입력창의 명령 목록: 기본(/clear·/compact) + 작업 폴더·사용자 폴더의 .claude/skills/<이름>/SKILL.md, .claude/commands/<이름>.md + 플러그인의 스킬·명령(`플러그인:이름`) ----
 // 보통 파일·폴더만(링크는 따라가지 않는다), 파일마다 앞 4KB, 폴더 항목은 각 200개까지(opendirSync 로 열어 200개에서 멈춘다), 200개까지. 작업 공간별로 30초 캐시. 알려진 내장 명령(L.SLASH_BLOCK)·clear·compact 와 이름이 겹치는 스킬·명령은 뺀다(L.slashDiskOk)
@@ -743,7 +814,14 @@ ipcMain.handle('read:send', async (e, arg) => {
   const w = arg && typeof arg === 'object' && arg.auto !== true ? SYS.wsFrom(e, arg.id) : null; // 맡아 둔 명령을 앱이 보낼 때(auto)는 표지를 그대로 둔다
   const was = w ? ASK.phoneMark(w, !!(e && e.mobile)) : false;
   let r = null;
-  try { r = await readSendAny(e, arg); return r; } finally {
+  try {
+    const t0 = Date.now();
+    for (let i = 0; ; i++) { // 아무것도 쓰지 않은 거절 가운데 곧 풀릴 것은 사용자에게 돌려주지 않고 스스로 다시 한다(R56)
+      r = await readSendAny(e, arg); if (!w || r.ok === true) return r;
+      const ms = L.sendRetryMs(r.reason, i, Date.now() - t0); if (!ms || !w.term) return r;
+      await sleepMs(ms);
+    }
+  } finally {
     if (w && !(r && r.ok === true)) { ASK.phoneMark(w, was); w.staleRecAt = 0; } // 못 보냈으면 옛 기록의 판정도 되돌린다
     if (w && !(r && (r.ok === true || r.reason === 'rate' || r.reason === 'settling'))) screenFailLog((r && r.reason) || 'error', e && e.mobile ? 'phone' : 'mac', null, w.space); // 못 보낸 까닭을 남긴다(글은 적지 않는다)
     if (w) { // 가라앉기를 기다리느라 5초 넘게 거절만 했으면 그것도 한 번 남긴다(첫 글이 왜 늦었는지 나중에 볼 수 있게)
@@ -774,11 +852,11 @@ async function readSendAny(e, arg) {
     if (w.id !== S.activeId || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
     const sc = readCtxOf(w, Date.now());
     const scan = L.readCanSend(sc);
-    if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx), { upOk: true });
-    if (L.readSendRoute(sc, false).route === 'first') return readSendChecked(w, c.text, (cx) => firstReasonOf(L.readCanSendFirst(cx))); // 첫 메시지 길은 그 길이 받을 수 있을 때만 먼저다(보통 글과 같은 판정). /compact·/clear 뒤(표지가 문맥을 첫 메시지 꼴로 바꾼다) 되살린 작업 공간은 claudeUp 이 거짓이라 그 길이 nosession 으로 막는다: 그때는 아래 화면 확인 길로 간다
+    if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx), { upOk: true, auto: arg.auto === true });
+    if (L.readSendRoute(sc, false).route === 'first') return readSendChecked(w, c.text, (cx) => firstReasonOf(L.readCanSendFirst(cx)), { auto: arg.auto === true }); // 첫 메시지 길은 그 길이 받을 수 있을 때만 먼저다(보통 글과 같은 판정). /compact·/clear 뒤(표지가 문맥을 첫 메시지 꼴로 바꾼다) 되살린 작업 공간은 claudeUp 이 거짓이라 그 길이 nosession 으로 막는다: 그때는 아래 화면 확인 길로 간다
     if (L.stopValid(sc, stopInfoOf(w))) return readSendStopped(w, c.text, true); // Esc 로 멈춘 턴이 아직 유효하면 화면을 확인하며 보내는 길로(허용 목록 검사는 위에서 끝났다)
     if (L.readForceOk(scan, sc) && arg.auto !== true) return readSendChecked(w, c.text, (cx) => L.readCanSendForce(cx), { clear: true }); // 읽기 화면 우선 보내기: 답변 뒤 터미널 입력·쓰던 글이 있어도 화면을 확인하고 보낸다. 맡아 둔 명령을 앱이 보낼 때(auto, R45)는 사용자가 터미널에 쓰던 글을 지우지 않으려고 이 길로 가지 않는다
-    if (L.readScreenOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: arg.auto !== true, screen: true }); // 화면 확인 길(R34)을 슬래시 명령에도: 백그라운드 에이전트만 남은 때·끊긴 턴·시작 전에도 빈 입력줄 상자를 화면에서 확인하고 보낸다. 맡아 둔 명령(auto, R45)은 쓰던 글을 지우지 않고, 상자에 글이 있으면 보내지 않는다
+    if (L.readScreenOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: arg.auto !== true, screen: true, auto: arg.auto === true }); // 화면 확인 길(R34)을 슬래시 명령에도: 백그라운드 에이전트만 남은 때·끊긴 턴·시작 전에도 빈 입력줄 상자를 화면에서 확인하고 보낸다. 맡아 둔 명령(auto, R45)은 쓰던 글을 지우지 않고, 상자에 글이 있으면 보내지 않는다
     return scan;
   }
   if (SMOKE || FAKE_READ_SEND) return { ok: true };
@@ -940,7 +1018,7 @@ function readSendPlanImg(w) {
 // busy·stopped 는 글의 readSendBusy·readSendStopped 와 같은 판정이다
 function readSendGate(w, mode) {
   const n = Date.now();
-  if (mode === 'busy') { const r = L.readCanSendBusy(readCtxBusy(w, n)); return r.ok ? r : busyReasonOf(r); }
+  if (mode === 'busy') { const r = L.readCanSendBusy(readCtxBusy(w, n), { afterPaste: true }); return r.ok ? r : busyReasonOf(r); }
   if (mode === 'stopped') { const si = stopInfoOf(w); const r = L.readCanSendStopped(L.stopUpCtx(L.ctxWithSubs(readCtxOf(w, n), subsCountOf(w)), si), si); return r.ok ? r : { ok: false, reason: r.reason === 'stop-invalid' ? 'busy' : r.reason }; }
   const cx = readCtxOf(w, n);
   return L.imgGateVerdict(L.imgModeGate(mode, cx), cx, mode);
@@ -984,10 +1062,15 @@ async function readSendImages(w, text, paths, opts) {
         if (Date.now() - tc >= L.READ_FIRST_WAIT_MS) return { ok: false, reason: 'force-cleared' };
       }
     }
+    let stashN = -1; let back = false; // 작업 중이고 입력줄에 쓰던 글이 있으면 맡아 두고 넣는다(글의 readSendBusy 와 같다)
+    if (mode === 'busy' && snap && L.stopScreenState(snap).box === 'filled') {
+      const st = await tellStash(w, term, snap, inN0, wsOk, gate); if (!st.snap) return st.reason === 'left' || st.reason === 'screen' ? { ok: false, reason: 'busy-screen' } : busyReasonOf(st);
+      snap = st.snap; stashN = w.ptyInN;
+    }
     const failPre = (r) => (cleared ? { ok: false, reason: 'force-cleared' } : r);
     if (!L.promptBoxCheck(snap).ok) return failPre({ ok: false, reason: mode === 'busy' ? 'busy-screen' : 'img-screen' }); // 입력줄 상자가 비어 있지 않거나 찾지 못했다. 아무것도 쓰지 않았다
     if (w.term !== term || !wsOk()) return failPre({ ok: false, reason: 'invalid' });
-    const g1 = gate(); if (!g1.ok) return failPre(g1); // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
+    const g1 = gate(); if (!g1.ok) { if (stashN >= 0) await tellUnstash(w, term, stashN); return failPre(g1); } // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
     let lastN = -1; let lastAt = 0; let k = 0;
     const baseOk = () => { // 붙여넣은 뒤에도 유지돼야 하는 조건(초안 있음은 보지 않는다: 앱이 방금 붙여넣었다)
       const n = Date.now();
@@ -995,12 +1078,17 @@ async function readSendImages(w, text, paths, opts) {
       if (mode === 'stopped') { const si = stopInfoOf(w); const cx = readCtxOf(w, n); return L.stopValid(cx, si) && !L.readFirstBase(L.stopUpCtx(L.stoppedCtx(cx, si), si)); }
       return !L.imgModeBase(mode, readCtxOf(w, n));
     };
-    const stillOk = () => w.term === term && wsOk() && L.isClaudeFront(OPEN.termProc(w), w.claudeProc) && baseOk(); // 쓰기 직전마다 동기로 다시 본다
+    const alive = () => w.term === term && !S.closing && !S.quitAsking && !S.restarting; // 넣기 시작한 뒤에는 다른 작업 공간을 봐도 이어 간다(R56)
+    const stillOk = () => alive() && L.isClaudeFront(OPEN.termProc(w), w.claudeProc) && baseOk(); // 쓰기 직전마다 동기로 다시 본다
+    const waitOk = async () => { // 도구가 막 시작된 순간처럼 곧 풀릴 까닭이면 기다린다(R56). 그 사이 다른 입력이 있으면 멈춘다
+      const t0 = Date.now();
+      for (;;) { if (stillOk()) return true; if (!alive() || w.ptyInN !== lastN || Date.now() - t0 >= L.READ_RETRY_MS) return false; await sleepMs(L.READ_FIRST_POLL_MS); }
+    };
     const waitBox = async (count, txt, limitMs) => { // 상자 안 글이 표시 count 개(+ 글)로 보일 때까지. 그 사이 다른 입력·작업 공간 바뀜이 있으면 멈춘다
       const t0 = Date.now();
       for (;;) {
         await sleepMs(L.READ_FIRST_POLL_MS);
-        if (!(w.term === term && wsOk() && w.ptyInN === lastN)) return false;
+        if (!(alive() && w.ptyInN === lastN)) return false;
         if (L.promptBoxImages(await readSnapOf(w), count, txt).ok) return true;
         if (Date.now() - t0 >= limitMs) return false;
       }
@@ -1009,28 +1097,29 @@ async function readSendImages(w, text, paths, opts) {
     const wrote = () => { lastN = w.ptyInN; if (mode === 'stopped') w.stopInN = w.ptyInN; }; // 앱 자신의 붙여넣기는 멈춤을 깨지 않는다(readSendStopped 와 같다)
     for (const p of paths) {
       if (!pastePathOk(p, w.space)) return k === 0 ? failPre({ ok: false, reason: 'invalid' }) : { ok: false, reason: unsent };
-      if (k > 0 && !stillOk()) return { ok: false, reason: unsent };
+      if (k > 0 && !(await waitOk())) return { ok: false, reason: unsent };
       const pasted = '\x1b[200~' + p + '\x1b[201~';
       lastAt = Date.now();
       try { TUI.write(w, pasted, 'read', term); } catch { return k === 0 ? failPre({ ok: false, reason: 'nosession' }) : { ok: false, reason: unsent }; }
       w.draft = L.draftStep(w.draft, pasted); w.readSendAt = lastAt; wrote(); k++; // 붙여넣기는 초안이 있는 것으로 센다
-      if (!(await waitBox(k, undefined, 2000))) return { ok: false, reason: unsent };
+      if (!(await waitBox(k, undefined, L.READ_RETRY_MS))) return { ok: false, reason: unsent };
     }
     if (text) {
-      if (!stillOk()) return { ok: false, reason: unsent };
+      if (!(await waitOk())) return { ok: false, reason: unsent };
       const pasted = '\x1b[200~' + text + '\x1b[201~';
       lastAt = Date.now();
       try { TUI.write(w, pasted, 'read', term); } catch { return { ok: false, reason: unsent }; }
       w.draft = L.draftStep(w.draft, pasted); w.readSendAt = lastAt; wrote();
-      if (!(await waitBox(k, text, L.READ_FIRST_WAIT_MS))) return { ok: false, reason: unsent };
     }
     const data = '\x1b[200~' + (text || 'image') + '\x1b[201~\r';
-    const done = () => {
+    const done = (sn) => {
+      back = !!w.stashHeld || (!!sn && L.stashShown(sn)); w.stashHeld = null; if (mode === 'stopped') w.stopOkAt = 0; // 새 턴이 시작된다: 멈춤 정보는 끝났다
       ST.bumpReadStat('sent');
       w.typedN = (w.typedN || 0) + 1;
       if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
-      w.draft = L.draftStep(w.draft, data);
+      w.draft = L.draftStep(w.draft, data) || back;
     };
+    const finish = () => readFinish(w, { term, inN: lastN, text, match: (x) => L.promptBoxImages(x, k, text || undefined), loose: false, done, reason: unsent }); // 넣은 글은 끝까지 보낸다(R56)
     if (mode === 'busy') { // 대기열에 넣기: readSendBusy 와 같은 판정(busySendVerdict). 화면을 받은 같은 틱에서 Enter
       const t0 = Date.now();
       for (;;) {
@@ -1044,11 +1133,11 @@ async function readSendImages(w, text, paths, opts) {
         const boxOk = live && sn ? L.promptBoxImages(sn, k, text || undefined).ok : false;
         const v = L.busySendVerdict({ elapsedMs: n - t0, boxOk, ctx: readCtxBusy(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, pasteInN: lastN });
         if (v.act === 'wait') continue;
-        if (v.act !== 'send') return { ok: false, reason: 'busy-unsent' };
+        if (v.act !== 'send') { const r = await finish(); if (!(r.ok && r.queued)) return r; break; }
         try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: 'busy-unsent' }; }
+        done(sn);
         break;
       }
-      done();
       const queuedInN = w.ptyInN;
       if (!(opts && opts.now === true)) return { ok: true, queued: true, now: false };
       const t1 = Date.now();
@@ -1075,22 +1164,21 @@ async function readSendImages(w, text, paths, opts) {
       const live = w.term === term && wsOk();
       const snapAt = Date.now();
       const sn = live ? await readSnapOf(w) : null;
-      if (canClear && backToWork(w, sn)) return { ok: false, reason: 'img-unsent' };
+      if (canClear && backToWork(w, sn)) return await finish();
       const boxOk = !!sn && L.promptBoxImages(sn, k, text || undefined).ok && (mode !== 'stopped' || L.stopScreenState(sn).key === false);
       const n = Date.now();
       const si = stopInfoOf(w);
       const ctx = mode === 'stopped' ? L.stopUpCtx(L.stoppedCtx(readCtxOf(w, n), si), si) : L.imgModeCtx(mode, readCtxOf(w, n));
       const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt: lastAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx, sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: lastN });
       if (v.act === 'wait') continue;
-      if (v.act !== 'send') return { ok: false, reason: 'img-unsent' };
-      if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: 'img-unsent' };
+      if (v.act !== 'send') return await finish();
+      if (!(w.lastOutputAt < snapAt)) return await finish();
       try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: 'img-unsent' }; }
-      if (mode === 'stopped') w.stopOkAt = 0; // 새 턴이 시작된다: 멈춤 정보는 끝났다
+      done(sn);
       break;
     }
-    done();
     return { ok: true };
-  } finally { w.readFirstBusy = false; }
+  } finally { freeFirst(w); }
 }
 // ---- 대화 기록 읽기(읽기 화면): <세션 값>.talk.jsonl -> { key, items, more }. mtime·size 가 같으면 캐시. 읽기는 비동기(최대 16MB) ----
 let fakeTalk = null;
@@ -1708,7 +1796,7 @@ async function autoCompactTick() {
   if (!L.readCanSend(sc).ok) { w.autoCompactSt = { ...step.st, sent: false }; return; } // 평소의 보내기 판정이 막으면 보내지 않고 다음 주기에 다시 본다
   w.autoCompactSt = step.st;
   let res = null;
-  try { res = await readSendChecked(w, '/compact', (cx) => L.readCanSend(cx), { upOk: true }); } catch { res = null; }
+  try { res = await readSendChecked(w, '/compact', (cx) => L.readCanSend(cx), { upOk: true, auto: true }); } catch { res = null; }
   if (res && (res.reason === 'rate' || res.reason === 'busy')) w.autoCompactSt = { ...step.st, sent: false }; // 아무것도 쓰지 않고 거부됐다: 다음 주기에 다시 본다(보냈다 실패한 경우는 반복하지 않는다)
 }
 

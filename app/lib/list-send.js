@@ -1577,6 +1577,36 @@ function busySendVerdict(s) {
     return { act: 'wait' };
   } catch { return { act: 'stop', why: 'shape' }; }
 }
+// ---- 넣은 글을 끝까지 보내기(R56) ----
+// 글을 입력줄에 넣은 뒤 Enter 를 바로 누를 수 없으면(도구가 막 시작됨, 턴이 막 끝남, 확인 창, 출력이 계속됨) 포기하지 않고 누를 수 있을 때까지 기다린다.
+// s = { sameTerm, ctx(readCtxBusy 의 값), box('mine' 넣은 글이 보인다 | 'filled' 다르게 그려졌지만 다른 입력은 없었다 | 'other' 다른 글 | 'empty' | 'none'), stableMs(상자 글이 그대로인 시간), fresh(화면을 곧바로 받았다), freeMs(막는 까닭이 없어진 뒤 지난 시간), typedMs(다른 입력 뒤 지난 시간, 없었으면 Infinity) }
+// -> { act:'send' } | { act:'wait', hold(막는 까닭이 있어 포기 시간을 세지 않는다) } | { act:'stop', why:'pty'|'gone'|'timeout' }. gone: 상자가 비었다(그 사이 보냈거나 지웠다: 부르는 쪽이 가린다)
+// @MX:WARN 넣은 글이 상자에 보이는 화면에서만 send 다. waiting 은 어떤 경우에도 넘기지 않는다
+// @MX:REASON 확인 창이 떠 있을 때 Enter 가 들어가면 기본 선택지가 사용자 대신 눌린다(R4)
+const READ_FINISH_INLINE_MS = 4000; const READ_FINISH_MAX_MS = 30000; const READ_FINISH_STABLE_MS = 1500; const READ_FINISH_GONE_MS = 3000; const READ_FINISH_TYPED_MS = 500;
+function finishSendVerdict(s) {
+  const wait = (hold) => ({ act: 'wait', hold });
+  try {
+    if (!s || typeof s !== 'object' || s.sameTerm !== true) return { act: 'stop', why: 'pty' };
+    const c = s.ctx && typeof s.ctx === 'object' ? s.ctx : {};
+    if (c.ux === 'waiting' || c.rawState === 'waiting' || c.precompact === true) return wait(true);
+    const late = !(s.freeMs < READ_FINISH_MAX_MS); const later = () => (late ? { act: 'stop', why: 'timeout' } : wait(false));
+    if (c.hasTerm !== true || c.cc !== true || !procBase(c.knownName) || !isClaudeFront(c.procName, c.knownName)) return later();
+    if (s.box === 'empty') return s.stableMs >= READ_FINISH_GONE_MS ? { act: 'stop', why: 'gone' } : later();
+    if (!(s.typedMs >= READ_FINISH_TYPED_MS)) return later(); // 방금 다른 입력이 있었다: 화면에 아직 안 그려졌을 수 있다
+    if (!(s.box === 'mine' || (s.box === 'filled' && s.stableMs >= READ_FINISH_STABLE_MS))) return later();
+    if (c.rawState === 'busy' || c.ux === 'busy') { // 도구를 막 불렀으면 확인 창이 뜨는 중일 수 있다. 활동 기록을 못 읽으면 상자가 그만큼 그대로 보여야 한다
+      const age = typeof c.openPreAge === 'number' && !Number.isNaN(c.openPreAge) ? c.openPreAge : s.stableMs;
+      if (!(age >= READ_BUSY_TOOL_MS)) return later();
+    }
+    if (s.fresh !== true && !(s.stableMs >= READ_FINISH_TYPED_MS)) return later();
+    return { act: 'send' };
+  } catch { return { act: 'stop', why: 'pty' }; }
+}
+// 아무것도 쓰지 않고 거절했고 곧 풀릴 수 있는 까닭: main 이 사용자에게 돌려주기 전에 스스로 다시 해 본다(R56)
+const READ_RETRY_MS = 10000;
+const READ_RETRY_WHY = new Set(['rate', 'settling', 'busy', 'busy-tool', 'draft', 'first', 'notclaude', 'busy-screen', 'force-screen', 'force-cleared', 'first-screen', 'img-screen', 'slash-screen', 'stop-send-screen']);
+function sendRetryMs(reason, tries, elapsedMs) { return READ_RETRY_WHY.has(reason) && elapsedMs < READ_RETRY_MS ? Math.min(2000, 200 * 2 ** Math.min(tries, 4)) : 0; }
 // 작업 중 길로 보내기에는 위험한 글: 아주 짧거나 숫자·y·n 뿐이면 선택 창의 단축키로 읽힐 수 있다
 function busyTextRisky(text) { const t = typeof text === 'string' ? text.trim() : ''; return t.length <= 3 || /^[\s0-9yYnN.]+$/.test(t); }
 // 대기열에 넣은 뒤 지금 보내기 키를 쓸지 가리는 판단(순수). s = { elapsedMs, boxOk(promptBoxCheck(snap) 결과), keyShown(queueKeyShown), ctx, sameWs, sameTerm, ptyInN, queuedInN }
@@ -1784,7 +1814,7 @@ const api = {
   askRemainingSec, askView, askBuildAnswer, askAnswerJson, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, talkCompactAt, tellAfterCompact, READ_TALK_SLACK_MS,
   readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPathMode, tellPathDraft, kidLogClean, kidLogAdd, kidLogView, kidAskGone, kidAskTold, KID_ASK_TTL_MS, tellClosesAsk, tellFromUser, TELL_TYPING_MS, tellPath, wakePath,
   PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, promptBoxCheck, promptGhost, promptBoxImages, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, firstSendVerdict,
-  READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky,
+  READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky, READ_FINISH_INLINE_MS, READ_FINISH_MAX_MS, finishSendVerdict, READ_RETRY_MS, sendRetryMs,
   queueKeyShown, nowSendVerdict, queuedNowVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,
   stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText,
   READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,

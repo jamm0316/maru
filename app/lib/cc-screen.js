@@ -138,6 +138,14 @@ function promptBoxImages(snap, count, text) {
   } catch { return no('shape'); }
 }
 
+// 입력 상자 안의 글(공백을 뺀 것. 흐린 안내 글은 뺀다). 상자를 못 찾으면 null
+function promptBoxText(snap) {
+  try {
+    const { lines, plain, cursorY } = snap; if (stopScreenState(snap).box === 'none') return null;
+    let a = cursorY - 1; let b = cursorY + 1; while (!isPromptBorder(lines[a])) a--; while (!isPromptBorder(lines[b])) b++;
+    return pbNoWs(plain.slice(a + 1, b).map((x, i) => { const t = x.replace(/^[\s│]+|[\s│]+$/g, ''); return i === 0 ? t.replace(/^[>❯]/, '') : t; }).join('\n'));
+  } catch { return null; }
+}
 // 화면 글(lines)에 지금 보내기 키 안내(`ctrl+x ctrl+s`)가 있는가
 const QUEUE_LINE_RE = /^\s*⎿\s+Queued\b.{0,40}ctrl\+x ctrl\+s to send now\s*$/; // 대기열 표시 줄의 모양 그대로일 때만(대화 글에 든 같은 낱말은 맞지 않는다)
 function queueKeyShown(lines) {
@@ -586,7 +594,7 @@ function slashPickName(s) {
   return m ? m[1].toLowerCase() : '';
 }
 const api = {
-  CC_SCREEN, isPromptBorder, promptEdgeRows, promptGhostRaw, slashPickName, PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, PB_TRACE_ABOVE, PB_FOLD_MIN, pbNoWs, pbOutsideTrace, promptBoxCheck, promptBoxImages,
+  CC_SCREEN, isPromptBorder, promptEdgeRows, promptGhostRaw, slashPickName, PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, PB_TRACE_ABOVE, PB_FOLD_MIN, pbNoWs, pbOutsideTrace, promptBoxCheck, promptBoxText, promptBoxImages,
   QUEUE_LINE_RE, stashShown, queueKeyShown, STOP_KEY_RE, stopKeyShown, stopKeyAnywhere, stopScreenState,
   TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, SCREEN_CARD_DEFAULT, SCREEN_CARD_MAX, screenCard, SCREEN_KEYS, screenKeySeq, screenTypeText, TERM_PERM_RE, TERM_MENU_HEAD_MAX, TERM_MENU_HEAD_LINE, TERM_MENU_OPT_LINE, TERM_MENU_NUM_HEADS, termMenu, termMenuSig,
   termTrust, termPick, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey,

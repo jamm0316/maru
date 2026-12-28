@@ -1087,7 +1087,7 @@
     return !!w && w.st !== true && (w.ux || w.state) === 'busy' && w.bs === true;
   }
   const readIsMac = () => /Mac/i.test((typeof navigator === 'object' && (navigator.platform || navigator.userAgent)) || '');
-  const READ_ALERT_KEYS = ['replycmd', 'replylong', 'askesc', 'fillfull', 'fillstale', 'fillnow', 'fillmoved', 'pastemax', 'pastelong', 'pastecmd', 'pastecmd2', 'pastebusy', 'unfoldlong', 'droplong', 'sendlong', 'first-screen', 'first-unsent', 'img-screen', 'img-unsent', 'slash-screen', 'slash-unsent', 'busy-screen', 'busy-unsent', 'stop-screen', 'stop-draft', 'stop-unsure', 'stop-send-screen', 'stop-send-unsent', 'force-screen', 'force-unsent', 'force-cleared', 'holdblock', 'readyblock', 'holdlong', 'holdgiveup', 'cmdheld', 'modelheld', 'cmdexit', 'cmdprj', 'cmdmax', 'cmdgiveup', 'queuesent', 'queuegone', 'queuebox', 'queueunsure']; // 터미널 확인을 권하는 거부 이유(멈추기 실패·멈췄는지 모름·터미널에 글이 남음 포함)
+  const READ_ALERT_KEYS = ['replycmd', 'replylong', 'askesc', 'fillfull', 'fillstale', 'fillnow', 'fillmoved', 'pastemax', 'pastelong', 'pastecmd', 'pastecmd2', 'pastebusy', 'unfoldlong', 'droplong', 'sendlong', 'first-screen', 'first-unsent', 'img-screen', 'img-unsent', 'slash-screen', 'slash-unsent', 'busy-screen', 'busy-unsent', 'late-unsent', 'stop-screen', 'stop-draft', 'stop-unsure', 'stop-send-screen', 'stop-send-unsent', 'force-screen', 'force-unsent', 'force-cleared', 'holdblock', 'readyblock', 'holdlong', 'holdgiveup', 'cmdheld', 'modelheld', 'cmdexit', 'cmdprj', 'cmdmax', 'cmdgiveup', 'queuesent', 'queuegone', 'queuebox', 'queueunsure']; // 터미널 확인을 권하는 거부 이유(멈추기 실패·멈췄는지 모름·터미널에 글이 남음 포함)
   function readFitTa() { // 내용에 따라 1줄에서 8줄까지 늘어난다. 숨어 있으면(크기 0) 건너뛴다
     if (readEl.hidden) return;
     readTa.style.height = 'auto';
@@ -1232,6 +1232,11 @@
     } else readDrafts.set(id, Lib.compHoldRestore(h.text, readDrafts.get(id) || ''));
     renderReadInput();
   }
+  window.maru.onReadSendLate((id, r) => { // main 이 뒤에서 이어 보내던 글이 끝났다(R56). 끝내 못 보냈으면 글을 입력창으로 되돌린다: 보내기를 다시 누르면 된다
+    if (r.ok === true) { if (readNoteKey === 'later' && id === activeId) { readNoteKey = r.queued === true ? 'queued' : ''; renderReadStatus(); } return; }
+    if (typeof r.text !== 'string' || r.text === '') { if (id === activeId) { readNoteKey = 'late-unsent'; renderReadStatus(); } return; }
+    const h = readHolds.get(id); readHolds.set(id, { text: r.text + (h ? '\n\n' + h.text : ''), endAt: null }); readHoldRestore(id, 'late-unsent'); renderReadStatus();
+  });
   function readHoldCancel() { if (readSending || readFillBusy || !readCurId || readCurId !== activeId) return; readHoldRestore(readCurId, ''); readTa.focus(); }
   async function readHoldSend(id) { // 평소의 보내기 길(window.maru.readSend)로 한 번 보낸다. main 이 거부하면 다시 시도하지 않고 글을 입력창으로 되돌린다
     const h = readHolds.get(id); if (!h || readSending) return;
@@ -1243,7 +1248,7 @@
       readSentScroll(id);
       readHolds.delete(id); readHoldSig = '';
       readSurfHold = true; readLastFill = '';
-      if (res.queued === true && id === activeId) readNoteKey = 'queued';
+      if ((res.queued === true || res.later === true) && id === activeId) readNoteKey = res.later === true ? 'later' : 'queued';
       renderReadStatus();
     } else {
       const r = res && typeof res.reason === 'string' ? res.reason : '';
@@ -1743,6 +1748,7 @@
       readSurfHold = true; readLastFill = ''; // 다음 기록 갱신(readRender)이 올 때까지 화면 블록 단추를 끈다: 방금 보낸 답이 아직 지난 답변 위에 있다
       if (id === activeId) { if (readTa.value === raw) { readTa.value = ''; readFitTa(); } } else if (readDrafts.get(id) === raw) readDrafts.delete(id); // 보내는 사이 작업 공간을 바꿨으면 맡겨 둔 글을 지운다
       if (res.queued === true && res.now !== true) readQueuedMine.set(id, { text: raw, at: Date.now() }); // 말풍선 아래 「지금 바로 보내기」에 보일 글(R42)
+      if (res.later === true && id === activeId) readNoteKey = 'later'; // 세션 입력줄에 넣었고 main 이 뒤에서 이어 보낸다(R56)
       if (res.queued === true && id === activeId) readNoteKey = nowKey ? (res.now === true ? 'sentnow' : 'queuednow') : 'queued'; // 대기열에 넣었다: 지금 보내기까지 됐는지 따로 알린다
     } else if (id === activeId) {
       const r = res && typeof res.reason === 'string' ? res.reason : '';
