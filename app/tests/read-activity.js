@@ -189,7 +189,7 @@ t('chatClearBlock: 일하는 중·압축 중·쓰던 글은 끄고 이유를 낸
 });
 t('자동 압축·대화 지우기: 보내는 글은 /compact·/clear 한 줄, 문구는 두 언어, 규칙 예외 한 줄', () => {
   const rd = srcText('main/read-send.js'); const tick = rd.slice(rd.indexOf('async function autoCompactTick('), rd.indexOf('// 다른 파일이 쓰는 상수'));
-  assert.ok(/readSendChecked\(w, '\/compact', \(cx\) => L\.readCanSend\(cx\), \{ upOk: true \}\)/.test(tick) && !/term\.write|TUI\.write|pty\.write/.test(tick));
+  assert.ok(/readSendChecked\(w, '\/compact', \(cx\) => L\.readCanSend\(cx\), \{ upOk: true, auto: true \}\)/.test(tick) && !/term\.write|TUI\.write|pty\.write/.test(tick));
   assert.ok(/ctx\.tok/.test(tick) && !/\.pct\b/.test(tick), '세는 값은 tok/size 다');
   assert.ok(/READ\.autoCompactTick\(\)/.test(srcText('main.js')));
   const core = srcText('renderer/renderer-core.js'); assert.ok(/window\.maru\.readSend\(id, '\/clear'\)/.test(core) && /openModal\(\$\('dlg-clear'\)/.test(core));

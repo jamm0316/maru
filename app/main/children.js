@@ -764,7 +764,7 @@ function kidLogList() {
 }
 function kidLogPut(par, it, how, a) {
   const sid = it.sid || (par ? ST.talkSid(par, true) : null); if (!par || !sid) return;
-  kidLog = L.kidLogAdd(kidLogList(), { id: it.id, p: par.id, sid, how, title: it.title, q: it.q, a, at: it.at }, Date.now());
+  kidLog = L.kidLogAdd(kidLogList(), { id: it.id, p: par.id, sid, how, title: it.title, q: it.q, a, opts: it.opts, at: it.at }, Date.now());
   kidLogSave();
 }
 function kidLogSave() {

@@ -60,6 +60,7 @@
 - R53. 작업 공간을 옮길 때 읽기 화면이 비었다 다시 차지 않는다. 떠나는 작업 공간의 받아 둔 기록(열쇠·항목·표지·머리줄의 사용량·브랜치·모델·펼친 질문과 알림 줄·활동 기록과 요약 열쇠)을 렌더러 메모리에 맡기고(`readSnapSave`), 돌아오면 비운 같은 틱에 되살려 그린 뒤(`readSnapLoad`, `applyReadLayout` 끝의 `readRender`) 맡긴 열쇠로 `talk:get` 을 불러 바뀐 것만 받는다. 스크롤은 예전처럼 맨 아래(끝 따라가기)로 간다. 처음 여는 작업 공간은 예전처럼 받은 뒤 그린다. 떠난 작업 공간의 늦은 답은 새 작업 공간의 첫 받기를 막지 않는다(`readFetching` 을 비울 때 풀고, 같은 차례의 답만 푼다). 닫힌 작업 공간의 것은 목록을 받을 때 버린다(`readSnapPrune`). 디스크에 쓰지 않는다.
 - R54. 직군별 예시 문항: 시작 화면(R51)의 예시는 `#read-ta` 에 글을 채운 뒤 `readFitTa`, 초점은 입력창, 커서는 글 끝으로 두고 바로 `readSendNow` 로 보낸다(보내기가 막히면 글은 입력창에 남는다). 입력창이 비었거나 마지막으로 채운 예시 글 그대로일 때만 덮고 보내며(`startFillVerdict`), 사용자가 쓰거나 고친 글·첨부·붙여넣은 글 카드·보내는 중이면 덮지도 보내지도 않고 초점만 준다. 「나를 소개하기」는 그대로 `startMeet` 길이다. 직군 예시는 새 사용자에게만 보인다: `meet:get` 응답의 `fresh` 가 참(기억 폴더가 없거나, 읽었고 기억 파일 0개·건너뛴 파일 0개, `memoryFresh`)일 때다. `fresh` 가 거짓(기억이 있음·읽지 못함·아직 모름)이면 직군 칩과 직군 예시 없이 R51 의 기본 예시 격자를 지금처럼 보인다. 직군 9개(개발, 디자인, 기획·PM, 마케팅, 영업, 데이터 분석, 콘텐츠·글쓰기, 리서치, 기타)는 직군마다 예시 3개이고(`roleExamples`) 직군을 모르거나 기타이면 기본 예시다. 직군은 localStorage `maru.role.v1` 의 `{role, seen, closed}`(`roleLoad`)에 두고 시험 모드(`colsStore` 거짓)에서는 저장하지 않는다. 표시 방식(`startMode`): 처음(`seen` 없음)은 R51 격자 위에 직군 칩 줄(`.read-start-roles`, 고른 칩 `aria-pressed=true`)을 두고, 고르면 격자 글이 그 직군 예시로 바뀌며 칩 줄 대신 「개발자에게 추천 · 바꾸기」 한 줄(`.read-start-role`)을 보인다(바꾸기를 누르면 칩 줄이 다시 나온다). 첫 글 보내기가 성공하면 `seen` 을 기록한다. `seen` 이 있으면 시작 화면(강아지·제목·가운데 입력창)은 두고 큰 격자 대신 입력창 바로 아래에 한 줄 칩 3개와 닫기 단추(`.read-start-mini`, `.read-start-x`, aria-label 「예시 닫기」)를 보인다. 작은 칩 줄에는 「나를 소개하기」를 넣지 않고 직군 예시만 두며, 작은 칩 줄이나 닫힌 상태에서는 첫 만남 띠를 보인다(큰 격자일 때만 숨긴다). 기억 폴더를 읽다 실패하면 새 사용자로 보지 않는다. 닫기는 `closed`·`seen` 을 기록하고 모든 작업 공간에서 예시를 숨긴다. 설정 「시작 화면 보이기」를 끔→켬으로 바꾸면 `closed` 를 지운다. 첫 만남 띠가 보일 상황이면 「나를 소개하기」가 첫 칸이고 직군 예시는 3개다.
 - R55. 하위 세션 보고 줄: 사용자 기록이 `[Cross-session idle notice]` 로 시작하면(Claude Code 가 하위 세션이 턴을 마칠 때 넣는 알림, `talkUserSys` 가 `idle`) 말풍선으로 그리지 않고 한 줄 「하위 세션 보고 · <이름> · HH:MM · <보고 첫 줄>」을 그린다(`talkIdleNote`, `kidNoteEl`). 이름은 첫 따옴표 안(80자, 양방향 제어 문자 지움), 시각은 `finished a turn at HH:MM`, 보고는 «…» 안이다. 셋 중 하나라도 못 뽑으면 「하위 세션 보고」만 보인다. 누르면 원문 전체를 펼친다(R37 과 같은 20000자, mdParse, 지시로 읽지 않음). 이 마루의 하위 세션 가운데 제목이 이름과 정확히 같은 것이 하나면 「세션 열기」 단추를 둔다. 답 단추는 없다(질문은 child-sessions R21 의 띠가 맡는다). 턴 판정·「다시 보내기」에서는 R37 줄처럼 사용자 글로 치지 않는다.
+- R56. 넣은 글은 끝까지 보낸다(2026-12-28 사용자 원칙: 읽기 화면에서 보낸 글은 무조건 보내져야 한다). 실기 원인: 글을 붙여넣고 0.2초 안에 세션이 도구를 시작해 `busySendVerdict` 가 곧바로 멈췄고, 사용자에게 Enter 를 누르라고 했다. 지금은 글을 넣은 뒤 Enter 를 누르지 못한 모든 길(첫 글·작업 중·우선 보내기·화면 확인·멈춘 뒤·이미지·슬래시 명령)이 `readFinish` 로 넘어간다. `readFinish` 는 화면을 되풀이해 읽고 `finishSendVerdict` 가 send 인 화면을 받은 같은 틱에서 Enter 를 한 번 쓴다. 확인 창(`waiting`)이 떠 있거나 압축 중이면 기한 없이 기다리고 Enter 를 쓰지 않는다. 기록만 `waiting` 으로 남고 입력 상자가 보이면 Enter 없이 30초 기한을 센다. 슬래시 명령은 작업 중이면 누르지 않고 턴이 끝나기를 기다린다(R45). 도구가 막 시작됐으면 3초 규칙이 풀릴 때까지, 턴이 끝났으면 바로 보낸다. 글이 다르게 그려졌어도 그 뒤 다른 입력이 없고 1.5초 그대로면 우리 글로 본다(이미지·슬래시 명령은 빼고). 상자가 비었으면 보내졌는지(`finishedElsewhere`) 가려 다시 보내지 않는다. 4초(`READ_FINISH_INLINE_MS`)가 넘으면 입력창을 비우고 `later` 안내를 보이며 뒤에서 이어 간다. 그동안 `readFirstBusy` 를 잡아 다른 글이 끼어들지 않고, 다른 작업 공간을 봐도 이어 간다. 막는 까닭 없이 30초가 지나거나 세션이 끝나면 `read:send-late` 로 글과 첨부를 입력창에 되돌린다. 폰에서 보낸 글은 폰이 결과를 받도록 25초까지 답을 미룬다. 아무것도 쓰지 않은 거절 가운데 곧 풀릴 것(`sendRetryMs`)은 main 이 10초까지 스스로 다시 하고, 그 사이 다른 작업 공간을 봐도 이어 간다. 입력줄을 이미 지운 `force-cleared` 는 한 번만 다시 한다. 작업 중에 세션 입력줄에 쓰던 글이 있으면 Ctrl+S 로 맡아 두고 보낸다(child R28a 와 같은 길). 아주 짧은 글은 거절하지 않고 빈 입력 상자를 0.3초 사이에 두 번 확인한 뒤 넣는다. 도구를 막 부른 몇 초 동안에도 입력창을 잠그지 않는다(`bs`). 이어 지시(tell)와 앱이 맡아 둔 명령(auto)은 부른 쪽이 다시 하므로 이 길을 쓰지 않는다. 사용자에게 「세션 화면」에서 Enter 를 누르라고 하지 않는다.
 
 ## 흐름
 1. 훅(`user`: 질문 제출, `assistant`: 응답 끝)이 `data/state/app/<sid>.talk.jsonl` 에 한 줄을 덧붙인다.
@@ -76,7 +77,7 @@
 |---|---|---|
 | 쉬는 중 | 마지막 기록이 정상 종료(Stop)이고, 사용자가 터미널에 입력하지 않았고, 출력이 가라앉았고, 입력줄이 비어 있다 | `readCanSend` |
 | 첫 메시지 | 이 pty 에 훅 기록이 없고, claude 실행 줄 뒤 입력이 없고, 출력이 1초(claude 가 뜬 지 5초가 지났으면 0.4초) 조용하고, claude 가 뜬 지 2초 지났다 | `readCanSendFirst`, `firstSendVerdict` |
-| 작업 중 | 권한 확인 중이 아니고, 열린 도구 호출이 3초보다 오래됐다. 대기열에 넣거나 Ctrl+X Ctrl+S 로 지금 보낸다 | `readCanSendBusy`, `busySendVerdict`, `nowSendVerdict`, `queuedNowVerdict`(R49) |
+| 작업 중 | 권한 확인 중이 아니고, 열린 도구 호출이 3초보다 오래됐다(아니면 기다렸다 보낸다, R56). 대기열에 넣거나 Ctrl+X Ctrl+S 로 지금 보낸다 | `readCanSendBusy`, `busySendVerdict`, `nowSendVerdict`, `queuedNowVerdict`(R49) |
 
 ### 부가 기능
 | 기능 | 규칙 |
@@ -130,7 +131,6 @@
 | start-visible | app/lib/layout.js | `function startVisible(o) {` | 새 시작 화면을 보일지 판정한다(R51). 화면은 `startSync`(renderer-read.js)가 맞춘다 |
 | read-relay | app/renderer/renderer-read.js | `function readRelayEl(` | 전달 표지를 접힌 한 줄로 그린다(R48). 해석은 `talkMarks` |
 | read-react-log | app/lib/surface-talk.js | `function feedbackLine(` | 반응 기록 한 줄을 만든다(R47). main 의 `read:react` 가 덧붙인다 |
-
 ### 조심할 곳 (@MX:WARN)
 | 자리 | 파일 | 붙일 자리 | 이유 |
 |---|---|---|---|
@@ -140,7 +140,6 @@
 | readCanSendBusy 본문 | app/lib/list-send.js | `function readCanSendBusy(c, o) {` | 해시 고정. 권한 확인 창에 글이 들어갈 수 있다 |
 | 앱 글을 입력줄에 넣는 입구 | app/main/open-past.js | `function deliverPrompt(w, raw, opts) {` | 읽기 화면이 켜졌는지에 따라 터미널 쓰기와 채울 글 띠 대기열이 갈린다. 잘못 고치면 사용자 몰래 글이 입력줄에 들어간다 |
 | 활동 기록 줄이기 | scripts/talk-log.sh | `def shrink():` | 잠금을 잡고 읽어 오래된 줄을 버린다. 잠금 규칙을 어기면 동시에 쓰는 훅끼리 줄이 깨진다 |
-
 ## 파일과 데이터
 - `data/state/app/<sid>.talk.jsonl`(대화), `.act.jsonl`(활동), `.sess`(세션 시작 표지), `.ctx`(컨텍스트). 모두 훅이나 상태줄 명령이 쓴다. 환경 변수: `MARU_APP_SESSION`(앱 세션 표지), `MARU_NO_TALK_LOG=1`(기록 끔), `AGENT_REFLECTING`(회고 중 끔). `CLAUDE_CODE_ENTRYPOINT=sdk-cli` 이면 기록하지 않는다.
 - IPC(`app/preload.js`): `talk:get`, `read:send`, `read:menu-pick`, `read:survey-pick`, `read:stop`, `read:restart`, `read:commands`, `read:on`, `read:snap`, `read:mark`, `read:copy`, `read:paste-image`, `read:paste-bytes`, `read:paste-drop`, `read:fill-take`, `read:fill-drop`, `read:drop-paths`.

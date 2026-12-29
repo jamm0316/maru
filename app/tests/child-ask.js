@@ -121,11 +121,24 @@ t('kidAskTold(child R21c): 지시가 선택지와 같은 글이면 답한 것이
 t('kidLog(child R21c): 같은 질문은 한 줄, 7일·60개, 그 마루의 그 대화에만', () => {
   const r = (o) => ({ id: 'a', p: 'm', sid: 's', how: 'answered', title: '제목', q: '물음', a: '답', at: 1, ...o });
   let l = L.kidLogAdd([], r(), 10); l = L.kidLogAdd(l, r({ how: 'moved', a: '무시' }), 11);
-  assert.deepStrictEqual(L.kidLogView(l, 'm', 's', 12), [{ id: 'a', how: 'moved', title: '제목', q: '물음', a: '', at: 1 }]);
+  assert.deepStrictEqual(L.kidLogView(l, 'm', 's', 12), [{ id: 'a', how: 'moved', title: '제목', q: '물음', a: '', opts: [], at: 1, end: 11 }]);
   assert.deepStrictEqual([L.kidLogView(l, 'x', 's', 12), L.kidLogView(l, 'm', 't', 12), L.kidLogView(l, 'm', null, 12), L.kidLogView(l, 'm', 's', 8 * 86400000)], [[], [], [], []]);
   for (let i = 0; i < 70; i++) l = L.kidLogAdd(l, r({ id: 'n' + i }), 20); assert.strictEqual(l.length, 60);
   assert.deepStrictEqual(L.kidLogClean([null, {}, r({ end: 5, how: 'x' }), r({ end: 'y' })], 9), []); assert.deepStrictEqual(L.kidLogClean('깨진 파일', 9), []);
   assert.strictEqual([...L.kidLogAdd([], r({ q: '가'.repeat(500) }), 1)[0].q].length, 160);
+});
+t('kidAskSame(child R21d): 하위 세션 카드와 같은 질문이면 마루의 선택지를 숨긴다. 잃는 선택지가 있거나 다른 질문이면 그대로', () => {
+  const o = ['두 경력을 한 줄씩 넣어 줘', '지금 이력서로 낼게']; const k = [{ q: '근거를 넣을까요?', opts: o, at: 5000 }]; const c = (q, options, t2 = 'choice') => ({ t: t2, q, options });
+  assert.strictEqual(L.kidAskSame(c('근거를 넣을까요?', o), k, 6), true); assert.strictEqual(L.kidAskSame(c('근거를  넣을까요', [o[1]+'.', o[0]]), k, 6), true, '빈칸·끝 부호·차례');
+  assert.strictEqual(L.kidAskSame(c('넣는 게 좋을까요?', o), k, 6), true, '질문만 바꿔 씀');
+  assert.strictEqual(L.kidAskSame(c('근거를 넣을까요?', [...o, '나중에 정할게']), k, 6), false, '마루가 더한 선택지를 잃지 않는다');
+  assert.strictEqual(L.kidAskSame(c('다른 질문', [o[0], '전혀 다른 선택지']), k, 6), false); assert.strictEqual(L.kidAskSame(c('근거를 넣을까요?', o), k, 4), false, '질문보다 먼저 한 답');
+  const y = [{ q: '병합할까요?', opts: ['네', '아니요'], at: 1 }]; assert.strictEqual(L.kidAskSame(c('배포할까요?', ['네', '아니요']), y, 6), false, '짧은 선택지만 같다'); assert.strictEqual(L.kidAskSame(c('병합할까요?', ['네', '아니요']), y, 6), true);
+  assert.strictEqual(L.kidAskSame(c('병합할까요?', ['네', '아니요']), [{ q: '병합할까요?', at: 1 }], 6), false, '선택지 없는 옛 기록은 견주지 못한다');
+  const e = [{ ...k[0], end: 9000 }]; assert.strictEqual(L.kidAskSame(c('근거를 넣을까요?', o), e, 8), true, '열려 있던 동안의 답'); assert.strictEqual(L.kidAskSame(c('근거를 넣을까요?', o), e, 10), false, '닫힌 뒤 다시 물으면 보인다');
+  for (const bad of [[null, k, 6], [c('q', o, 'text'), k, 6], [c('', o.map(() => '')), [{ q: '', at: 1 }], 6], [c('근거를 넣을까요?', o), null, 6], [c('근거를 넣을까요?', o), k, undefined]]) assert.strictEqual(L.kidAskSame(...bad), false);
+  assert.deepStrictEqual(L.kidLogView(L.kidLogAdd([], { id: 'a', p: 'm', sid: 's', how: 'answered', title: '', q: '근거를 넣을까요?', a: o[0], opts: o, at: 1 }, 2), 'm', 's', 3)[0].opts, o, '답한 뒤에도 숨기도록 기록에 선택지를 둔다');
+  const rr = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-read.js'), 'utf8'); assert.ok(/!Lib\.kidAskSame\(q, kidAskDups\(\), ctx\.at\)/.test(rr) && /if \(bare && allParts\.length && ctx\.more\) return;/.test(rr) && /ans: String\(it\.at\), at: it\.at/.test(rr));
 });
 t('child R21c 연결: 답하면 기록 줄, 지시로 닫으면 까닭을 넘기고, 화면 밖 질문 단추는 입력창 위에 있다(소스 점검)', () => {
   const rk = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8'); const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
