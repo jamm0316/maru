@@ -140,7 +140,7 @@ def main():
     with ThreadPoolExecutor(8) as ex:
         st, rst, names = ex.submit(call, helper, "status"), ex.submit(call, helper, "rstatus"), ex.submit(call, helper, "lists", "calendar")
         if st.result()[1].strip() != "authorized":
-            stop(3, T("캘린더 읽기가 허용되어 있지 않습니다. 앱 설정에서 캘린더 읽기를 켜야 합니다.", "Calendar access is not allowed. Turn on calendar reading in the app's Settings."))
+            stop(3, T("캘린더 읽기가 허용되어 있지 않습니다. 마루 앱의 세션이면 connect 도구(kind=calendar)로 연결 카드를 띄웁니다. 그 도구가 없으면 앱 설정의 「연결」에서 켭니다.", "Calendar access is not allowed. In a Maru app session, call the connect tool (kind=calendar) to show a card. Without that tool, turn it on under Connections in the app's Settings."))
         rem_ok = rst.result()[1].strip() == "authorized"
         rem = ex.submit(call, helper, "reminders") if rem_ok else None
         got = list(ex.map(lambda d: call(helper, "day", str(d.year), str(d.month), str(d.day)), dates))

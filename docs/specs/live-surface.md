@@ -120,7 +120,7 @@
 
 ## 파일과 데이터
 - 파일: `data/state/app/<MARU_APP_SESSION>.surf.jsonl`. 환경 변수 `MARU_APP_SESSION`, `MARU_SURF_DIR`(상태 폴더, 래퍼가 넣는다), `MARU_NO_SURFACE_MCP=1`(끔).
-- 허용 도구: `mcp__maru__surface_put`, `mcp__maru__surface_patch`, `mcp__maru__surface_ask`(`.claude/settings.json` 과 래퍼의 `--settings`).
+- 허용 도구: `mcp__maru__surface_put`, `mcp__maru__surface_patch`, `mcp__maru__surface_ask`, `mcp__maru__connect`(connect-card)(`.claude/settings.json` 과 래퍼의 `--settings`).
 - 입력 부품 파일(R34~R36): `<세션>.saskon`(앱), `<세션>.sask.json`(서버), `<세션>.sask.ans.json`(앱). IPC `read:sask-answer`, ws 상태의 `sask`. 개발 화면 `MARU_APP_UI=readsask`(readsurflive + 지어낸 요청).
 - 개발 화면: `MARU_APP_UI=readsurflive`(끝난 턴 하나는 확인 안 됨으로 굳고, 진행 중인 턴은 시간에 따라 빌드·시험이 바뀌고 stat 값, check 항목이 바뀐다. table·chart 도 든다. 가상 데이터).
 - IPC: `talk:get` 응답의 `surf`.

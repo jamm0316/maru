@@ -445,13 +445,14 @@ function derivedState(w, state) {
   const outside = !!ROOT && !w.isRoot && !ST.sessionHooked(w) && !w.fx && !SMOKE && !TEST_FX && !w.unavailable; // 훅이 도는 곳: 저장소 루트(프로젝트 설정) 또는 래퍼가 훅을 붙인 세션(표지). 그 밖은 '상태 알 수 없음'
   return L.stateDisplay({ state, hasTerm: !!w.term, outsideRoot: outside, reportedAt: reportedAtOf(w), lastOutputAt: w.lastOutputAt });
 }
+const CONN = () => require('./connect-card'); // 뒤에 실리는 조각이라 부를 때 읽는다
 const wsView = () => {
   const now = Date.now();
   return L.hierarchyOrder([...wss.values()]).map((o) => {
     const w = wss.get(o.id); const state = ST.wsState(w); const rec = ST.readAgentState(w);
     const own = reportSum.get(w.id) || null;
     const reportAt = reportedAtOf(w);
-    const ux = (w.ask || w.sask) && w.id !== S.activeId ? 'waiting' : derivedState(w, state); // 다른 작업 공간에서 질문 카드가 기다리고 있다: 목록에 확인 필요로 보인다(열면 카드가 뜬다)
+    const ux = (w.ask || w.sask || CONN().connWaiting(w)) && w.id !== S.activeId ? 'waiting' : derivedState(w, state); // 다른 작업 공간에서 질문 카드가 기다리고 있다: 목록에 확인 필요로 보인다(열면 카드가 뜬다)
     const v = { id: w.id, title: w.title, space: w.space || 'me', breed: w.breed || null, path: L.shortenPath(w.cwd, os.homedir()), state, ux, bp: w.bracketed, bg: L.bgCount(rec, state, now, SUBS_TTL_MS), note: L.noteVisible({ kind: w.noteKind, shownAt: w.noteShownAt, now }) ? w.noteKind : null, prev: !!w.prevSid, prevClear: !!w.prevSid && !!w.prevClearSid && w.id === S.activeId, cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: claudeFound() }),
       sess: w.id === S.activeId && w.term ? ST.sessView(w, now) : null, // 살아 있는 세션 시작 표지의 { source, at }(활성 작업 공간만; 아니면 null)
       sub: !w.fx && L.maruEligible(w), // 사용자가 이 작업 공간 아래에 하위 세션을 직접 열 수 있다(마루가 요청한 하위 세션의 부모와 같은 자격)
@@ -465,7 +466,7 @@ const wsView = () => {
       subs: w.parentId ? L.childSubNames(ST.readSubs(w)) : [], unread: !!w.unread, rc: SYS.rcViewOf(w, rec, now),
       ...READ.talkViewOf(w), comp: (() => { const sp = w.term ? ST.sessPeek(w) : null; return !!sp && sp.source === 'precompact' && now - sp.at <= L.SESS_PRECOMPACT_MAX_MS; })(), // 목록 줄의 마지막 말·시각, 대화 압축 중(sessView 와 같은 120초 규칙; 보내기 판정은 이 값을 쓰지 않는다)
       fills: w.id === S.activeId ? L.readFillView(w.readFills) : [], // 읽기 화면 "채울 글 띠"(활성 작업 공간만)
-      sask: saskViewOf(w), ask: askViewOf(w), asked: askedViewOf(w), askLeft: askLeftOf(w), askHist: w.id === S.activeId && Array.isArray(w.askHist) ? w.askHist.slice(-30) : [], askRej: w.id === S.activeId && w.askRej ? { at: w.askRej.at, why: w.askRej.why } : null, // 질문 카드: 질문 내용·답한 기록·카드가 사라진 안내는 활성 작업 공간만(다른 작업 공간의 질문은 내용을 보내지 않고 ux 'waiting' 으로만 알린다)
+      conn: CONN().connViewOf(w), sask: saskViewOf(w), ask: askViewOf(w), asked: askedViewOf(w), askLeft: askLeftOf(w), askHist: w.id === S.activeId && Array.isArray(w.askHist) ? w.askHist.slice(-30) : [], askRej: w.id === S.activeId && w.askRej ? { at: w.askRej.at, why: w.askRej.why } : null, // 질문 카드: 질문 내용·답한 기록·카드가 사라진 안내는 활성 작업 공간만(다른 작업 공간의 질문은 내용을 보내지 않고 ux 'waiting' 으로만 알린다)
       ...(() => { const ended = w.id === S.activeId && OPEN.readEndedOf(w, now); return { ended, endedResume: w.id === S.activeId && (TEST_UI === 'readended' || (ended && OPEN.endedResumeCached(w, now))) }; })(), // 읽기 화면: 세션이 끝났다(활성 작업 공간만; readEndedOf 는 한 번만 부른다)·이어 열 수 있다(캐시)
       st: w.id === S.activeId && w.term ? (() => { const si = READ.stopInfoOf(w); return !!si && L.stopValid(READ.readCtxOf(w, now), si); })() : false, // st: Esc 로 멈춘 턴이 아직 유효하다(렌더러는 작업 중 보내기 모드가 아니라 보통 입력으로 다룬다)
       src: w.id === S.activeId && w.term ? (typeof w.ptyInSrc === 'string' ? w.ptyInSrc : '') : '', // 마지막 터미널 입력의 출처 이름: 잠금 안내 문구를 고르는 데만 쓴다(보내기 판정에는 쓰지 않는다)
@@ -876,6 +877,7 @@ function createWindow() {
   });
   // 닫기(빨간 버튼·⌘W)는 숨기기만 한다. pty 는 계속 돈다. 실제 종료는 ⌘Q·트레이 "종료"(before-quit)에서.
   S.win.on('close', (e) => { if (!S.quitting) { e.preventDefault(); S.win.hide(); } });
+  S.win.on('focus', () => { try { CONN().connFocus(); } catch { /* 옮기지 못해도 카드는 그대로다 */ } });
   S.win.on('focus', clearUnread); // 창이 다시 포커스를 받으면 활성 작업 공간의 안 읽음을 끈다
   for (const ev of ['show', 'hide', 'minimize', 'restore']) S.win.on(ev, () => { try { ASK.askPoll(); } catch { /* 무시 */ } }); // 창이 숨거나 최소화되면 질문 카드의 askon 을 바로 지운다
   S.win.on('closed', () => { S.win = null; });

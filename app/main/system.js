@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 메인 프로세스 조각: 자식 프로세스, 설정 점검, install.sh, 캘린더, 업그레이드, 공통 IPC, 답변 속 경로 열기, 파일 끼워 넣기, 원격 제어. main.js 가 읽어 들인다(app/main/)
 // @MX:SPEC docs/specs/app-shell.md
-const { app, ipcMain, systemPreferences, shell, dialog, nativeTheme } = require('electron');
+const { app, ipcMain, shell, dialog, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
-  childEnv, tokenNote, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick, readListNames,
+  childEnv, tokenNote, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick, readListNames, calHelperChoice,
   readMcpList, mcpEnvFor, mcpKnownName, mcpKnownDomain, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
 });
 const ST = require('./state');
@@ -209,20 +209,6 @@ async function checkDream() {
   return row('dream', 'unknown', 'set.fail');
 }
 
-function checkAccessibility() {
-  let ok = false;
-  try { ok = systemPreferences.isTrustedAccessibilityClient(false) === true; } catch { return row('acc', 'unknown', 'set.fail', null, 'openAccessibility'); }
-  return ok ? row('acc', 'ok', 'acc.ok') : row('acc', 'need', 'acc.no', null, 'openAccessibility');
-}
-function checkScreen() {
-  let s = 'unknown';
-  try { s = systemPreferences.getMediaAccessStatus('screen'); } catch { /* unknown */ }
-  if (s === 'granted') return row('screen', 'ok', 'screen.granted');
-  if (s === 'denied' || s === 'restricted' || s === 'not-determined') return row('screen', 'need', 'screen.' + s, null, 'openScreen');
-  return row('screen', 'unknown', 'screen.unknown', null, 'openScreen');
-}
-const checkAutomation = () => row('auto', 'unknown', 'auto.unknown', null, 'openAutomation');
-
 function checkResume() {
   const on = L.resumeSessionsOn(S.profile);
   return row('resume', on ? 'ok' : 'optional', on ? 'resume.on' : 'resume.off', null, null, { toggle: { on, available: !!S.profile, kind: 'resume' } });
@@ -299,7 +285,6 @@ async function settingsRows(recheckCalendar) {
   const shown = vis.companies;
   const mac = Promise.all([
     ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('dream', checkDream, 6000),
-    guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
     guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('wspv', checkWsPreview, 1000),
     guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000),
   ]);

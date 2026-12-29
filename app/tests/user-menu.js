@@ -159,7 +159,7 @@ t('사용자 메뉴: 순서, 설정값 없음, 처음부터 다시 시작 없음
   for (const k of order) { const i = m.indexOf(k); assert.ok(i > at, k + ' 가 앞 항목 뒤에 있어야 한다'); at = i; }
   assert.ok(!m.includes('menu.reset') && !m.includes('startReset'));
   assert.ok(!/menu\.(language|theme|mcp|mobile|rename)/.test(m), '설정값은 설정 창에만 둔다');
-  for (const k of ["T('menu.language')", "T('menu.theme')", "goRow('mcp', openMcp)", "goRow('mobile', openMobile)", "openNameDialog('rename')"]) assert.ok(srcText('renderer/renderer-settings.js').includes(k), k);
+  for (const k of ["T('menu.language')", "T('menu.theme')", "connSetRows()", "goRow('mobile', openMobile)", "openNameDialog('rename')"]) assert.ok(srcText('renderer/renderer-settings.js').includes(k), k);
 });
 t('MCP·스킬 수정 연결: IPC·preload·앵커·문구가 이어진다', () => {
   const main = srcText('main.js'); const pre = srcText('preload.js'); const rd = srcText('renderer/renderer.js');

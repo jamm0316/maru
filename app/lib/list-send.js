@@ -18,6 +18,7 @@ const {
 const {
   cpLen, hasOwn, writeJsonAtomic,
 } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
+const { connIsGo } = isNode ? require('./connect') : globalThis.MaruLibParts;
 const { wakeText, WAKE_TEXT_OLD } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
 const {
   cleanPromptText, REQ_NAME_RE, cleanDisplay,
@@ -491,6 +492,7 @@ const talkIsWake = (t) => { const s = t.trim(); return s === wakeText('ko') || s
 function talkUserSys(text) {
   if (typeof text === 'string' && TALK_IDLE_RE.test(text)) return 'idle';
   if (typeof text === 'string' && talkIsWake(text)) return 'wake';
+  if (connIsGo(text)) return 'go'; // 사용자가 연결 카드의 「이어서 하기」를 눌러 앱이 보낸 고정 문장(connect-card R8)
   const m = typeof text === 'string' ? TALK_USER_SYS_RE.exec(text) : null;
   return m ? (m[1] === 'task-notification' ? 'task' : 'agent') : null;
 }
@@ -539,7 +541,7 @@ function talkIdleNote(text) {
 }
 function talkUserNote(text) {
   try {
-    const kind = talkUserSys(text); if (!kind || kind === 'idle' || kind === 'wake') return null; // 하위 세션 보고 줄은 talkIdleNote 가 맡는다
+    const kind = talkUserSys(text); if (!kind || kind === 'idle' || kind === 'wake' || kind === 'go') return null; // 하위 세션 보고 줄은 talkIdleNote 가 맡는다
     const src = text.replace(/\r\n?/g, '\n').replace(/^\s+/, '');
     const nl = src.indexOf('\n'); const open = nl < 0 ? src : src.slice(0, nl);
     const okId = (v) => (TALK_NOTE_ID_RE.test(v) ? v : '');

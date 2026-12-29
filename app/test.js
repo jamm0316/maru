@@ -30,6 +30,7 @@ require('./tests/recap');
 require('./tests/notices');
 require('./tests/user-menu');
 require('./tests/mcp-connect');
+require('./tests/connect-card');
 require('./tests/sign-release');
 require('./tests/send-finish');
 require('./tests/mobile');

@@ -962,7 +962,7 @@
         readBuildSr.textContent = stg === 3 ? T('read.act.long') : stg === 2 ? T('read.act.quietsr') : stg === 1 ? T('read.act.tools', { n: mine.length }) : '';
       });
     }
-    const saskOn = !!readSaskCur(); const hd = Lib.actHead({ wait: readUx() === 'waiting' || saskOn, ph, n: mine.length }); // 입력 부품 카드가 기다리면(live-surface R34) 확인 대기처럼 캔버스를 숨긴다 // 머리 한 줄: 단계별 글(매초 「N초 전」만 바뀐다). 확인 대기면 캔버스를 숨기고(hide) 확인은 권한 카드가 맡는다
+    const saskOn = !!readSaskCur() || readConnAsking(); const hd = Lib.actHead({ wait: readUx() === 'waiting' || saskOn, ph, n: mine.length }); // 입력 부품 카드가 기다리면(live-surface R34) 확인 대기처럼 캔버스를 숨긴다 // 머리 한 줄: 단계별 글(매초 「N초 전」만 바뀐다). 확인 대기면 캔버스를 숨기고(hide) 확인은 권한 카드가 맡는다
     const ht = hd.kind === 'wait' ? T(saskOn ? 'read.sask.wait' : 'read.act.head.wait') : hd.kind === 'long' ? T('read.act.long') : hd.kind === 'quiet' ? T('read.act.head.quiet', { t: readActDurText(hd.sec * 1000) }) : hd.kind === 'work' ? T('read.act.head.work', { n: hd.n }) : T('read.act.head.think');
     if (readActT.textContent !== ht) readActT.textContent = ht;
     const ec = Lib.actErrCount(mine); const et = ec > 0 ? T('read.act.err', { n: ec }) : ''; if (readActErr.textContent !== et) readActErr.textContent = et;
@@ -1443,11 +1443,11 @@
     if (wait === true) b.setAttribute('aria-description', T('read.term.wait.aria')); else b.removeAttribute('aria-description');
   }
   function renderReadStatus() { // 작업 중·답 기다림 표시(읽기 영역 맨 아래 줄)와 접힌 띠의 점·테두리
-    renderReadAsk(); renderReadSask(); startSync();
+    renderReadAsk(); renderReadSask(); renderReadConn(); startSync();
     const ux = readCurOn ? readUx() : ''; const wait = ux === 'waiting'; const sessSrc = readCurOn ? readSessSrc() : ''; const comp = sessSrc === 'precompact'; const busy = ux === 'busy' || comp;
     readActRender(); const boxOn = !readActEl.hidden && !comp; // 활동 상자가 보이면 작업 중 한 줄은 상자의 머리가 대신한다(답 대기 안내는 그대로)
     const whyTxt = wait ? readAskWhyTxt() : '';
-    const txt = wait ? (whyTxt ? T('read.wait') + ' ' + whyTxt : T('read.wait')) : comp ? T('read.compacting') : readSaskCur() && !boxOn ? T('read.sask.wait') : busy && !boxOn ? T('read.busy') : readSaskExpiredShow() ? T('read.sask.err.expired') : readAskExpiredShow() ? T('read.ask.expired') : readAskLeftShow() ? T('read.ask.left') : '';
+    const txt = wait ? (whyTxt ? T('read.wait') + ' ' + whyTxt : T('read.wait')) : comp ? T('read.compacting') : (readSaskCur() || readConnAsking()) && !boxOn ? T('read.sask.wait') : busy && !boxOn ? T('read.busy') : readSaskExpiredShow() ? T('read.sask.err.expired') : readAskExpiredShow() ? T('read.ask.expired') : readAskLeftShow() ? T('read.ask.left') : '';
     const lastAt = readItems.length && readItems[readItems.length - 1] && Number.isFinite(readItems[readItems.length - 1].at) ? readItems[readItems.length - 1].at : 0; const markShown = readMarks.some((m) => m.kind === 'compact' && m.at >= lastAt); // 이 압축의 구분 줄이 이력에 있다
     const cOn = sessSrc === 'compact' && !markShown; if (readCompactedEl.hidden === cOn) { const nr = readNearBottom(); readCompactedEl.textContent = T('read.compacted'); readCompactedEl.hidden = !cOn; if (nr && !readEl.hidden) readBody.scrollTop = readBody.scrollHeight; } else if (cOn && readCompactedEl.textContent !== T('read.compacted')) readCompactedEl.textContent = T('read.compacted'); // 압축을 마쳤다: 대화 끝에 흐린 한 줄(앱이 만든 줄. 다음 질문이 오면 표지가 죽어 사라진다)
     const near = readNearBottom(); const was = readStatusEl.hidden;

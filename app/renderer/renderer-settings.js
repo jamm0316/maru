@@ -23,14 +23,14 @@
     if (typeof tab === 'string') setTab = tab;
     if (!Lib.SET_GROUPS.includes(setTab)) setTab = Lib.SET_GROUPS[0];
     for (const k of Object.keys(rowNotes)) delete rowNotes[k]; // 지난번에 보인 메모는 남기지 않는다
-    setRows = setBlank(); setHold = false; setPend = false; diag = null; lrReset();
+    setRows = setBlank(); setHold = false; setPend = false; diag = null; lrReset(); connSetReset();
     renderSettings();
     openModal($('dlg-settings'), $('set-nav').querySelector('[aria-current="true"]'), { close: () => { closeModal($('dlg-settings')); setRows = null; } });
     loadSettings(false);
   }
   function setBlank() { // 답이 올 때까지 줄 이름과 「확인 중…」
     const cur = setCurNow(); const ph = (ids) => ids.map((id) => ({ id, status: null }));
-    return { cur, curName: '', sections: [{ id: 'mac', rows: ph(['resume', 'wspv', 'cal', 'autowake', 'autodone', 'acc', 'screen', 'auto', ...(homeManaged ? ['home'] : [])]) }, { id: 'me', rows: cur === 'me' ? ph(['auth', 'hooks', 'mem']) : [] }], waiting: true };
+    return { cur, curName: '', sections: [{ id: 'mac', rows: ph(['resume', 'wspv', 'cal', 'autowake', 'autodone', ...(homeManaged ? ['home'] : [])]) }, { id: 'me', rows: cur === 'me' ? ph(['auth', 'hooks', 'mem']) : [] }], waiting: true };
   }
   // 조작 하나를 저장한다. 저장 전에 읽은 답이 누른 값을 되돌리지 않게 버리고, 겹친 저장이 모두 끝난 뒤 한 번 읽는다
   async function setSave(fn) {
@@ -43,6 +43,7 @@
   async function loadSettings(recheck) {
     if (setRows && setRows.cur !== setCurNow()) { setRows = setBlank(); childDirs = {}; } // 칸이 바뀌었으면 앞 칸의 값을 먼저 지운다(답이 올 때까지 남아 보이지 않게)
     const my = ++setSeq; setChecking = recheck === true; renderSettings(true);
+    if (setTab === 'conn' || recheck) connSetLoad();
     lrLoad(); // 「익힌 일」은 로그인 확인을 기다리지 않고 따로 읽는다
     let res = null;
     try { res = await window.maru.getSettings(recheck === true); } catch (e) { res = null; }
@@ -136,11 +137,10 @@
     const id = r.id; const name = T('set.' + id + '.name'); const note = rowNotes[rowKey(r)]; const bad = Lib.settingsRowBad(r);
     const right = [];
     if (r.toggle && SW_SET[id]) right.push(swEl(r.toggle.on, name, rowKey(r), (want) => setToggle(r, want), !r.toggle.available));
-    if (['acc', 'screen'].includes(id) && r.status) right.push(el('span', 'st-state', T(r.status === 'ok' ? 'set.perm.ok' : r.status === 'need' ? 'set.perm.no' : 'set.perm.unknown')));
     if (r.action) right.unshift(setBtn(T('act.' + r.action), rowKey(r) + '-act', () => rowAction(r)));
     if (r.action && right.length > 1 && !r.toggle) right.reverse();
     if (id === 'mem') right.push(!r.space ? setBtn(T('set.mem.open'), 'mem-go', () => { setClose(); openMemory('list'); }) : null);
-    const desc = note && !bad ? note : (r.status === null ? T('set.checking') : bad || (id === 'auth' || id === 'mem' || (r.status === 'unknown' && id !== 'auto')) ? rowDetail(r) : T('set.' + id + '.desc'));
+    const desc = note && !bad ? note : (r.status === null ? T('set.checking') : bad || (id === 'auth' || id === 'mem' || r.status === 'unknown') ? rowDetail(r) : T('set.' + id + '.desc'));
     const row = setRow(name, desc, right, bad);
     if (note && bad) row.querySelector('.st-l').append(el('div', 'st-d', note)); // 고칠 점은 메모가 있어도 가리지 않는다
     if (note) [...row.querySelectorAll('.st-d')].pop().setAttribute('role', 'status');
@@ -307,17 +307,17 @@
       }
     }
     if (g.id === 'general') out.push(...generalMore());
-    if (g.id === 'account') out.push(goRow('mcp', openMcp), goRow('mobile', openMobile));
+    if (g.id === 'account') out.push(goRow('mobile', openMobile));
+    if (g.id === 'conn') out.push(...connSetRows());
     if (g.id === 'memory') out.push(...backupRows('me'));
     if (g.id === 'learned') out.push(...learnedRows());
     if (g.id === 'cal') out.push(...spaceListsRows());
-    if (g.id === 'perm') out.push(el('p', 'st-foot', T('set.footer')));
     for (const p of g.parts.slice(1)) { out.push(el('h3', '', T('set.sec.co', { name: p.name }))); for (const r of p.rows) out.push(stateRow(r)); if (g.id === 'memory') out.push(...backupRows(p.space)); }
     if (setRows.cur !== 'me' && (g.id === 'account' || g.id === 'memory')) out.push(setRow(T('set.sec.me'), T('set.sec.me.locked'), [setBtn(T('set.sec.me.go'), 'sec-me-go', async () => { setClose(); await spGo('me'); })])); // 회사 칸: 개인 값은 오지 않는다
     if (g.id === 'adv') { out.push(setRow(T('set.recheck.name'), T('set.recheck.desc'), [setBtn(T(setChecking ? 'set.checking' : 'set.recheck'), 'recheck', () => { if (!setChecking) loadSettings(true); })]), ...diagRows()); if (profile) out.push(dangerRow()); }
     return out;
   }
-  function setTabGo(id) { setTab = id; try { localStorage.setItem(SET_TAB_KEY, id); } catch (e) { /* 이번에만 */ } renderSettings(); $('set-rows').scrollTop = 0; }
+  function setTabGo(id) { setTab = id; if (id === 'conn') connSetLoad(); try { localStorage.setItem(SET_TAB_KEY, id); } catch (e) { /* 이번에만 */ } renderSettings(); $('set-rows').scrollTop = 0; }
   // @MX:ANCHOR [settings-render] 설정 창: 왼쪽 묶음과 고른 묶음의 줄을 다시 그린다(초점은 data-k 로 되찾는다)
   // @MX:SPEC docs/specs/user-menu.md
   function renderSettings(late) { // late: 읽기 답이 와서 그리는 것(선택 목록을 펼친 동안은 미룬다)
