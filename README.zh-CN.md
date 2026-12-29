@@ -83,24 +83,7 @@ Maru 是一个可以用话语托付工作的个人助理。用平常的话说出
 
 ## 安装
 
-### 方式 A：一行命令安装（推荐）
-
-打开“终端”，运行：
-
-```
-curl -fsSL https://jamm0316.github.io/maru/install.sh | bash
-```
-
-它会做这些事：
-
-- 从 GitHub Releases 下载发布版 dmg（版本固定写在脚本里）。
-- 校验 SHA-256，与脚本中记录的值不一致就中止。
-- 把 Maru 复制到 `/Applications`（该目录不可写时用 `~/Applications`）。不使用 `sudo`，也不会动正在运行的 Maru。如果已安装，会先询问，并把旧版本移到废纸篓。
-- 打开 Maru。首次运行时，Maru 会检查所需条件，显示它将要改动的内容，并让你逐步确认。
-
-这个脚本会跳过 macOS 的下载检查（用 `curl` 下载的文件不会被打上隔离标记），而且应用使用自签名证书签名，没有经过公证。所以这是在信任本仓库。建议先读一遍脚本：[site/install.sh](site/install.sh)。
-
-### 方式 B：自行下载 dmg
+### 方式 A：下载 dmg（推荐）
 
 1. 从 [Releases](../../releases) 下载最新的 `.dmg`，把 Maru 拖进“应用程序”。
 2. 打开它。首次运行时，Maru 会检查所需条件，显示它将要改动的内容，并让你逐步确认。
@@ -123,6 +106,25 @@ xattr -dr com.apple.quarantine /Applications/Maru.app
 ```
 
 无论哪种方式，都意味着你选择信任一个自签名、未公证的构建。如果你不愿意，可以从源码构建（见下），并先阅读代码。
+
+<a id="terminal-install"></a>
+
+### 方式 B：用终端安装（面向开发者）
+
+这个脚本会跳过 macOS 的下载检查（用 `curl` 下载的文件不会被打上隔离标记），而且应用使用自签名证书签名，没有经过公证。所以这是在信任本仓库。建议先读一遍脚本：[site/install.sh](site/install.sh)。
+
+打开“终端”，运行：
+
+```
+curl -fsSL https://jamm0316.github.io/maru/install.sh | bash
+```
+
+它会做这些事：
+
+- 从 GitHub Releases 下载发布版 dmg（版本固定写在脚本里）。
+- 校验 SHA-256，与脚本中记录的值不一致就中止。
+- 把 Maru 复制到 `/Applications`（该目录不可写时用 `~/Applications`）。不使用 `sudo`，也不会动正在运行的 Maru。如果已安装，会先询问，并把旧版本移到废纸篓。
+- 打开 Maru。首次运行时，Maru 会检查所需条件，显示它将要改动的内容，并让你逐步确认。
 
 ### 方式 C：从源码运行
 

@@ -312,6 +312,11 @@ ipcMain.handle('files:reveal', async (e, id, tok) => {
   try { shell.showItemInFolder(v.path); } catch { return { ok: false, reason: 'open' }; }
   return { ok: true };
 });
+// PDF 속 링크: 사람이 누른 http·https·mailto 주소만 기본 브라우저·메일 앱으로 연다
+ipcMain.handle('files:pdf-link', (e, url) => {
+  const safe = SYS.fromMain(e) ? L.pdfLinkUrl(url) : null; if (!safe || ASK.ASK_FAKE()) return false;
+  shell.openExternal(safe).catch(() => { /* 열기 실패는 무시 */ }); return true;
+});
 // PDF 프레임이 달라는 CMap·표준 글꼴: 이름을 L.pdfAssetName 으로 확인하고 앱에 실린 고정 폴더에서만 읽는다(작업 공간 파일과 무관)
 const PDF_ASSET_DIR = path.join(__dirname, '..', 'renderer', 'vendor', 'pdfjs');
 const pdfAssets = new Map();
