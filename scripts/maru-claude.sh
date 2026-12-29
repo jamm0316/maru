@@ -301,7 +301,7 @@ print(json.dumps({"mcpServers": {"maru": {"command": sys.argv[1], "args": ["-I",
       mcpa=(--mcp-config "$mj")
       if [ "${#sset[@]}" -ge 2 ]; then
         case "${sset[1]}" in
-          '{"hooks":{'*'}'|'{"statusLine":{'*'}') sset[1]="${sset[1]%\}},\"permissions\":{\"allow\":[\"mcp__maru__surface_put\",\"mcp__maru__surface_patch\",\"mcp__maru__surface_ask\"]}}" ;;
+          '{"hooks":{'*'}'|'{"statusLine":{'*'}') sset[1]="${sset[1]%\}},\"permissions\":{\"allow\":[\"mcp__maru__surface_put\",\"mcp__maru__surface_patch\",\"mcp__maru__surface_ask\",\"mcp__maru__connect\"]}}" ;;
           *) mcpa=() ;;
         esac
       fi ;;

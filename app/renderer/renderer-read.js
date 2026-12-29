@@ -803,6 +803,7 @@
   }
   function readItemEl(it, idx) {
     if (!it || typeof it !== 'object') return null;
+    if (it.role === 'user' && it.sys === 'go') return kidNoteEl(it, { name: '', at: '', head: T('conn.go.head'), body: '' }); // 연결 카드의 「이어서 하기」
     if (it.role === 'user' && it.sys === 'wake') return kidNoteEl(it, { name: '', at: '', head: T('read.wake.head'), body: '' }); // 앱이 보고로 마루를 깨운 고정 문장: 말풍선 대신 한 줄(child R26)
     if (it.role === 'user' && (it.sys === 'task' || it.sys === 'agent' || it.sys === 'idle')) return it.sys === 'idle' ? kidNoteEl(it) : readNoteEl(it); // 사용자가 쓰지 않은 알림: 말풍선 대신 한 줄(R37)
     if (it.role === 'user' && !it.sys && !readCurIsKid()) { const xn = Lib.talkXsNote(it.text); if (xn) return kidNoteEl(it, xn); } // 총괄에 들어온 세션 간 글은 하위 세션 보고 줄(child R23)

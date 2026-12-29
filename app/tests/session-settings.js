@@ -1500,7 +1500,7 @@ t('캘린더 도우미 경로: execFile 인자 배열·셸 없음, 일정은 디
   assert.ok(/exec\(helper, hargs,/.test(body) && /L\.calHelperArgs\(/.test(body));
   assert.ok(!/shell\s*:|spawn\(|execSync|\/bin\/(ba|z)?sh|child_process/.test(body));
   assert.ok(/CAL_OSA_MS/.test(body) && /CAL_HELPER_FIRST_MS/.test(body) && /CAL_HELPER_MS/.test(body));
-  assert.strictEqual((main.match(/\/usr\/bin\/osascript/g) || []).length, 1); // osascript 호출은 calRead 안 한 곳뿐
+  assert.strictEqual((main.replace(srcText('main/connect-card.js'), '').match(/\/usr\/bin\/osascript/g) || []).length, 1); // osascript 로 일정을 읽는 곳은 calRead 안 한 곳뿐(연결 카드의 권한 조회는 일정을 읽지 않는다)
   const cal = main.slice(main.indexOf('// ---- 캘린더(opt-in'), main.indexOf('// ---- 업그레이드'));
   assert.ok(!/writeFile|appendFile|createWriteStream|console\.|saveProfile|logLine/.test(cal), '캘린더 구간에 파일 쓰기·로그 없음');
   assert.ok(/calHelperOk \? L\.CAL_HELPER_MS : L\.CAL_HELPER_FIRST_MS/.test(body));

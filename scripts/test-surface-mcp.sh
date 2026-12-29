@@ -202,7 +202,7 @@ assert c.get("alwaysLoad") is True, c
 assert c["args"][0]=="-I" and c["args"][1].endswith("scripts/surface_mcp.py") and c["env"]["MARU_APP_SESSION"]==sys.argv[3], c
 if mode=="settings":
     al=json.loads(a[a.index("--settings")+1])["permissions"]["allow"]
-    assert al==["mcp__maru__surface_put","mcp__maru__surface_patch","mcp__maru__surface_ask"], al
+    assert al==["mcp__maru__surface_put","mcp__maru__surface_patch","mcp__maru__surface_ask","mcp__maru__connect"], al
 if mode=="root":
     assert "hooks" not in json.loads(a[a.index("--settings")+1])
 if mode=="pub":
@@ -325,11 +325,11 @@ def stext(rid, act, parts, vals):
 SID = "sask1234-test"
 env = dict(os.environ, MARU_APP_SESSION=SID, MARU_SURF_DIR=d, MARU_ASK_PUB=pub)
 res = []
-def call(args, answer=None, pre=None):
+def call(args, answer=None, pre=None, tool="surface_ask", kind="sask"):
     p = subprocess.Popen([sys.executable, "-I", srv], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, text=True)
-    p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "surface_ask", "arguments": args}}) + "\n"); p.stdin.flush()
+    p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}) + "\n"); p.stdin.flush()
     if answer:
-        rq = os.path.join(d, SID + ".sask.json"); t0 = time.time()
+        rq = os.path.join(d, SID + "." + kind + ".json"); t0 = time.time()
         req = {}
         while "id" not in req and time.time() - t0 < 5:
             time.sleep(0.05)
@@ -338,7 +338,7 @@ def call(args, answer=None, pre=None):
         if "id" not in req: p.kill(); raise SystemExit("no request")
         res.append(("req", oct(os.stat(rq).st_mode & 0o777), req["pid"] == p.pid, req["until"] - req["at"]))
         for a in answer(req):
-            tmp = os.path.join(d, ".a.tmp"); open(tmp, "w").write(json.dumps(a)); os.replace(tmp, os.path.join(d, SID + ".sask.ans.json")); time.sleep(0.8)
+            tmp = os.path.join(d, ".a.tmp"); open(tmp, "w").write(json.dumps(a)); os.replace(tmp, os.path.join(d, SID + "." + kind + ".ans.json")); time.sleep(0.8)
     out, _ = p.communicate(timeout=20)
     r = json.loads(out)["result"]
     return r["isError"], r["content"][0]["text"]
@@ -369,6 +369,27 @@ open(os.path.join(d, SID + ".sask.json"), "w").write(json.dumps({"pid": os.getpi
 def skip1(req): return [{"v": 1, "id": req["id"], "action": "skip", "values": {}, "sig": sign(stext(req["id"], "skip", [], {}))}]
 e, t = call({"parts": [{"id": "a", "t": "field", "label": "x"}]}, skip1); print("leftover", e, json.loads(t)["action"])
 e, t = call({"parts": [{"id": "a", "t": "field", "label": "\ufeff"}]}); print("bom", e)
+# 연결 카드(connect-card R1·R2): 같은 길로 요청을 쓰고 서명한 동작만 받는다
+def conn(args, answer=None): return call(args, answer, tool="connect", kind="conn")
+def csign(rid, act): return sign(("maru-conn-v1\n%s\n%s" % (rid, act)).encode())
+def cact(act, *before):
+    def f(req):
+        seen.append({k: req.get(k) for k in ("v", "k", "name", "asked")})
+        return [b(req) for b in before] + [{"v": 1, "id": req["id"], "action": act, "sig": csign(req["id"], act)}]
+    return f
+seen = []
+e, t = conn({"kind": "calendar"}); print("cnoon", e, "can't be shown" in t)
+open(os.path.join(d, SID + ".connon"), "w").close()
+e, t = conn({"kind": "calendar", "asked": True}, cact("connected")); print("cok", e, json.loads(t)["action"], "Go on" in t, seen[-1])
+e, t = conn({"kind": "connector", "name": " Gmail "}, cact("connected")); print("cconn", e, "End your turn" in t, seen[-1])
+bad = lambda req: {"v": 1, "id": req["id"], "action": "connected", "sig": csign(req["id"], "skip")}
+other = lambda req: {"v": 1, "id": req["id"], "action": "allow", "sig": csign(req["id"], "allow")}
+e, t = conn({"kind": "automation", "name": "Notes"}, cact("skip", bad, other)); print("cforged", e, json.loads(t)["action"])
+for a in [{}, {"kind": "disk"}, {"kind": "calendar", "name": "x"}, {"kind": "automation"}, {"kind": "automation", "name": "a\nb"}, {"kind": "automation", "name": "Notes!"}, {"kind": "screen", "asked": "yes"}, {"kind": "screen", "why": "x"}, {"kind": "connector", "name": "a" * 41}]:
+    e, t = conn(a); print("creject", e)
+print("cclean", [x for x in os.listdir(d) if ".conn." in x])
+os.utime(os.path.join(d, SID + ".connon"), (time.time() - 60, time.time() - 60))
+e, t = conn({"kind": "calendar"}); print("cold", e)
 # 기다리는 동안 다른 요청에 답하고, 취소 알림을 받으면 답 없이 끝낸다
 p = subprocess.Popen([sys.executable, "-I", srv], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, text=True)
 def send(o): p.stdin.write(json.dumps(o) + "\n"); p.stdin.flush()
@@ -398,6 +419,14 @@ PYEOF
   chk "R33 형식이 틀린 질문은 거부(5가지)" "$(printf '%s\n' "$out" | grep -c '^reject True')" 5
   chk "R34 열린 질문이 있으면 거부" "$(printf '%s\n' "$out" | grep '^busy')" "busy True True"
   chk "R34 끝난 서버가 남긴 요청 파일은 치우고 묻는다" "$(printf '%s\n' "$out" | grep '^leftover')" "leftover False skip"
+  g() { printf '%s\n' "$out" | grep "^$1 "; }
+  chk "연결 카드 R1: 표지가 없거나 낡으면 카드를 내지 않는다" "$(g cnoon; g cold)" "cnoon True True
+cold True"
+  chk "연결 카드 R1: 요청은 종류·이름만 싣고 서명한 답을 돌려준다" "$(g cok)" "cok False connected True {'v': 1, 'k': 'calendar', 'name': None, 'asked': True}"
+  chk "연결 카드 R7: 서비스는 턴을 끝내라고 답한다" "$(g cconn)" "cconn False True {'v': 1, 'k': 'connector', 'name': 'Gmail', 'asked': False}"
+  chk "연결 카드 R2: 서명이 틀리거나 모르는 동작이면 버리고 기다린다" "$(g cforged)" "cforged False skip"
+  chk "연결 카드 R1: 모르는 종류·군더더기 인자 거부" "$(g creject | sort | uniq -c | tr -s ' ')" " 9 creject True"
+  chk "연결 카드: 끝나면 요청·답 파일을 지운다" "$(g cclean)" "cclean []"
   chk "R33 BOM 뿐인 라벨은 서버도 거부(앱 trim 과 같다)" "$(printf '%s\n' "$out" | grep '^bom')" "bom True"
   chk "R36 기다리는 동안 ping·patch 에 답하고 두 번째 질문은 거부, 취소 알림이면 답 없이 끝내고 기록" "$(printf '%s\n' "$out" | grep '^during')" "during [8, 9, 10] True True 취소됨"
   chk "R34 saskon 이 30초 넘게 낡으면 실패" "$(printf '%s\n' "$out" | grep '^stale')" "stale True True"

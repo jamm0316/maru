@@ -1631,6 +1631,7 @@
     else if (init && init.uiOpen === 'menu') openMenu();
     else if (init && init.uiOpen === 'settings') openSettings();
     else if (init && init.uiOpen === 'setbackup') { openSettings('memory'); setMore['backup-me'] = true; } // 시험 전용(MARU_APP_UI=setbackup): 백업 줄을 편 채로 둔다
+    else if (init && init.uiOpen === 'setconn') openSettings('conn'); // 시험 전용: 설정 「연결」 묶음
     else if (init && init.uiOpen === 'setdiag') { openSettings('adv'); diagOpen(); } // 시험 전용(MARU_APP_UI=setdiag): 진단 파일 미리 보기를 편 채로 둔다
     else if (init && init.uiOpen === 'setlearned') openLearned('meeting-notes'); // 시험 전용(MARU_APP_UI=setlearned): 「익힌 일」을 지어낸 목록으로, 한 줄을 편 채로 둔다
     else if (init && init.uiOpen === 'update') openUpdate('menu');

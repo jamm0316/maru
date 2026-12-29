@@ -227,6 +227,7 @@ function saskonDrop(w) { const f = w.saskonFile; w.saskonFile = null; w.saskonAt
 function saskCleanFiles(w) { for (const ext of ['.sask.json', '.sask.ans.json', '.phone']) askUnlinkFile(saskFileOf(w, ext)); saskonDrop(w); w.saskDone = []; }
 // 폰에서 보낸 말의 표지(mobile R19): 폰 보내기면 <id>.phone 을 새로 쓰고, 맥 보내기면 지운다. 훅(context-delta.sh)이 읽어 그 턴의 답을 채팅 말투로 쓰게 한다. 못 써도 보내기는 그대로 간다. 돌려주는 값: 전에 표지가 있었는지
 function phoneMark(w, on) {
+  if (w) w.byPhone = on; // 연결 카드가 맥 앞에 온 사용자를 그 대화로 옮길지 정한다(connect-card R9)
   const f = ASK_FAKE() ? null : saskFileOf(w, '.phone'); if (!f) return false;
   let was = false; try { was = fs.lstatSync(f).isFile(); } catch { /* 없음 */ }
   askUnlinkFile(f);
@@ -514,5 +515,5 @@ ipcMain.handle('read:survey-pick', async (e, id, key, sig) => {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  ASK_DONE_MAX, ASK_FAKE, askDoneOf, SASK_DONE_MAX, saskDoneOf, saskReadReq, saskWriteAns, saskCleanFiles, saskonDrop, trustYes
+  ASK_DONE_MAX, ASK_FAKE, askVerifyOf, saskDirReady, askDoneOf, SASK_DONE_MAX, saskDoneOf, saskReadReq, saskWriteAns, saskCleanFiles, saskonDrop, trustYes
 });

@@ -353,3 +353,27 @@ button.press,.cmp .plus.press,summary.press{background:var(--pressbg);color:var(
 .pjform .opt:disabled{opacity:.4}.pjwhy{color:var(--ink);font-size:14px}.pjwhy:empty{display:none}
 .sheet[data-k="pj"] .row>i.st{margin:0 15px}
 .sheet ~ .scrim { z-index: 6; -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(0, 0, 0, .28); } /* 시트 위에 작은 시트가 뜨면 막도 아래 시트 위로: 아래 단추가 눌리지 않게 */
+
+/* 연결 카드와 「연결」 시트(connect-card R9·R10) */
+.conn{width:100%;padding:18px;border-radius:22px;background:var(--a);display:flex;flex-direction:column}
+.conn.wait{box-shadow:0 0 0 3px var(--needring)}
+.conn.line{padding:4px 2px;background:none;border-radius:0}
+.conn svg,.cn-i svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}
+.cn-k{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--soft);margin-bottom:12px}
+.cn-t{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700;line-height:1.4}
+.conn.line .cn-t{font-size:15px;font-weight:400;color:var(--soft)}
+.conn.line .cn-t svg{width:20px;height:20px}
+.cn-d{margin:6px 0 4px;font-size:15px;line-height:1.5;color:var(--soft)}
+.cbtn{width:100%;height:50px;margin-top:10px;border-radius:25px;font-size:16px;font-weight:600;background:var(--fill2);color:var(--ink)}
+.cbtn.pri{background:var(--btn);color:var(--btnink)}
+.cbtn:disabled{opacity:.5}
+.cn-spin{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--ink);animation:cnspin .9s linear infinite}
+@keyframes cnspin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.cn-spin{animation:none}}
+.cn-h{margin:20px 0 4px;font-size:13px;font-weight:600;color:var(--mute)}
+.cn-row{display:flex;align-items:center;gap:12px;min-height:52px}
+.cn-row+.cn-row{border-top:1px solid var(--hair)}
+.cn-row b{flex:1;min-width:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.cn-i{flex:none;display:flex;color:var(--soft)}
+.cn-s{flex:none;font-size:14px;color:var(--mute)}
+.cn-s.on{color:var(--ink)}
