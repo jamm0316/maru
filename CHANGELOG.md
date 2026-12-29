@@ -15,6 +15,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - On the Mac, a message you send now always goes through. Before, if the session started a tool at that moment, the message stayed in the session and Maru asked you to press Enter there. Maru now waits and sends it once, also after a permission question or when you switch chats.
 - Maru now looks up memories for the first message after a break. Before, it fell back to plain word search when it had been idle for 15 minutes.
 - Maru no longer repeats lines from project instructions it has already read as if they were memories.
+- In long chats, Maru can use a memory again after the chat is compacted. Before, each memory was shown once per chat, so a rule could be lost for the rest of a long chat.
 
 ## [1.11.1] - 2026-12-27
 

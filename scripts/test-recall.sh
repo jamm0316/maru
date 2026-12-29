@@ -126,6 +126,24 @@ check("넣은 것이 없는 글은 통을 비움", ctxdelta.load_state(data, SID
 set_rc(100); ev("좋아")
 check("통은 0 아래로 내려가지 않음", ctxdelta.load_state(data, SID)["rc"] == 0)
 
+print("== 압축 뒤에는 앞서 넣은 기억을 다시 넣을 수 있음(R25)")
+set_rc(0)
+out = ev("릴리스 브랜치에 직접 푸시해도 돼? 알림 문구 몇 문장으로 쓰기로 했지?")
+st = ctxdelta.load_state(data, SID); jn = [i for i in st["rs"] if not i.startswith("m:")]
+check("압축 전: 넣은 기억은 다시 내지 않음", "feedback-release.md" in out and "feedback-release.md" not in ev("릴리스 브랜치에 직접 푸시해도 돼?"), out[:300])
+ctxdelta.snapshot(data, mem, T, SID, T, "t/alpha")
+st = ctxdelta.load_state(data, SID)
+check("압축: 기억 기록만 비우고 일지·결정 기록은 남김", jn and st["rs"] == jn and st["sh"], st["rs"])
+check("압축 뒤: 같은 기억이 다시 들어감", "feedback-release.md" in ev("릴리스 브랜치에 직접 푸시해도 돼?"))
+check("다시 넣은 뒤에는 또 한 번만", "feedback-release.md" not in ev("릴리스 브랜치에 직접 푸시해도 돼?"))
+_cand = recall.candidates
+recall.candidates = lambda *a: [{"id": "co:acme:m:a.md", "kind": "memory", "scope": "global", "desc": "회사 규칙"}]
+_k = ctxdelta.ckey("global", "회사 규칙")
+check("회사 기억은 id 와 열쇠를 함께 비우고, 기억 아닌 줄은 남김", ctxdelta.forget_memories(data, mem, ["co:acme:m:a.md", "co:acme:j:1"], [_k, "zz"]) == (["co:acme:j:1"], ["zz"]))
+recall.candidates = lambda *a: []
+check("기억을 읽지 못하면 기록을 그대로 둬 다음 압축 때 다시 본다", ctxdelta.forget_memories(data, mem, ["m:b.md"], ["zz"]) == (["m:b.md"], ["zz"]))
+recall.candidates = _cand
+
 print("== 하루 일지 전체(S19)")
 _m3 = os.path.join(T, "mem3")
 def _day(*a): return subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "recall.py"), "day", _m3, *a], capture_output=True, text=True, env=dict(os.environ, MARU_DATA=os.path.join(T, "data3"), MARU_SPACE=""))
