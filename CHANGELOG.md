@@ -6,9 +6,15 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-12-30
+
 ### Added
+- When Maru is blocked by a missing permission or service, a card appears in the chat so you can connect it there: Calendar, Reminders, controlling other apps, Accessibility, Screen Recording, and services such as Gmail. On the phone you can finish claude.ai services; Mac permissions need one tap on the Mac.
 - Ask Maru to find a local shop and it now looks beyond one map, then answers with a shop card. Its button opens the Naver booking page, the shop page, or a map search, whichever is closest. Tell Maru the time you booked and it adds the visit to your calendar and shows the date. Works on the Mac and the phone.
 - On the Mac, PDFs in the file preview now behave like documents: select and copy text, and click links.
+
+### Changed
+- Settings: the Permissions group is now Connections and also lists your services.
 
 ### Fixed
 - PDFs in the file preview stay sharp when you widen the panel or use the bigger view. Before, the page was stretched and looked blurry.
