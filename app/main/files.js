@@ -317,6 +317,12 @@ ipcMain.handle('files:pdf-link', (e, url) => {
   const safe = SYS.fromMain(e) ? L.pdfLinkUrl(url) : null; if (!safe || ASK.ASK_FAKE()) return false;
   shell.openExternal(safe).catch(() => { /* 열기 실패는 무시 */ }); return true;
 });
+// @MX:ANCHOR [place-open] 가게 카드 단추: 네이버 예약·가게·지도 검색 주소만 기본 브라우저로 연다
+// @MX:SPEC docs/specs/surface-block.md
+ipcMain.handle('files:place-open', async (e, url) => {
+  const l = SYS.fromMain(e) ? L.placeLink(url) : null; if (!l || ASK.ASK_FAKE()) return false;
+  try { await shell.openExternal(l.url); return true; } catch { return false; }
+});
 // PDF 프레임이 달라는 CMap·표준 글꼴: 이름을 L.pdfAssetName 으로 확인하고 앱에 실린 고정 폴더에서만 읽는다(작업 공간 파일과 무관)
 const PDF_ASSET_DIR = path.join(__dirname, '..', 'renderer', 'vendor', 'pdfjs');
 const pdfAssets = new Map();

@@ -207,6 +207,7 @@ const STATIC = {
   '/m.js': [path.join(RDIR, 'mobile', 'm.js'), 'text/javascript; charset=utf-8'],
   '/m.css': [path.join(RDIR, 'mobile', 'm.css'), 'text/css; charset=utf-8'],
   '/connect.js': [path.join(RDIR, '..', 'lib', 'connect.js'), 'text/javascript; charset=utf-8'],
+  '/place.js': [path.join(RDIR, '..', 'lib', 'place.js'), 'text/javascript; charset=utf-8'],
   '/bubbles.js': [path.join(RDIR, 'mobile', 'bubbles.js'), 'text/javascript; charset=utf-8'],
   '/greet.js': [path.join(RDIR, 'mobile', 'greet.js'), 'text/javascript; charset=utf-8'],
   '/file.js': [path.join(RDIR, 'mobile', 'file.js'), 'text/javascript; charset=utf-8'],

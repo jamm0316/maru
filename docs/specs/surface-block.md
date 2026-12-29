@@ -5,7 +5,7 @@
 - R1. 블록은 한 줄에 항목 하나인 평문이다. 마크다운과 HTML을 해석하지 않는다. 한 줄에서 칸은 `|` 로 나누고, 글자 `|` 는 `\|` 로 쓴다.
 - R2. 앱이 바꾸는 것은 답변의 마지막 `maru-surface` 블록 하나다. 닫는 펜스가 없는 블록, 부품이 없는 블록, 답변이 잘린 경우(`mdTruncated`), 블록 전체 한도를 넘은 블록(R7)은 바꾸지 않고 코드 블록으로 둔다.
 - R3. 블록의 글은 모두 `textContent` 로 넣는다. `innerHTML`, `eval`, 외부 주소, 이미지를 쓰지 않는다. 아이콘은 허용 목록 20개뿐이고 경로 데이터는 앱 상수만 쓴다.
-- R4. 블록 맨 위 왼쪽에 「에이전트가 만든 화면」 출처 표지를 한 번 그린다. 블록 맨 아래에 가는 선을 긋는다.
+- R4. 블록 맨 위 왼쪽에 「에이전트가 만든 화면」 출처 표지를 한 번 그린다. 블록 맨 아래에 가는 선을 긋는다. 가게 카드만 있는 블록은 예외다(R19).
 - R5. 선택지(`choice`)와 `next` 의 단추는 입력창에 글을 채우기만 한다. 보내기 IPC 를 부르지 않는다. 마지막 답변의 단추만 켜지고, 입력창이 글을 받을 수 있을 때만 누를 수 있다.
 - R6. 단추는 입력창의 글을 단추의 글로 바꿔 넣는다(`lib.js` 의 `readFillPlan`). 입력창이 비었으면 채운다. 다른 글이 있으면 그 글을 지우고 바꿔 넣고, 안내 줄에 「되돌리기」를 둔다(Cmd+Z 로도 되돌아간다). 입력창의 글이 단추의 글과 같으면 포커스만 준다. 첨부는 건드리지 않는다. Enter 는 보내지 않는다. 채울 글은 `readCleanSend` 를 다시 거친다. 단추 글과 정리한 글이 다르면 채우지 않는다.
 - R7. 블록의 내용을 버리지 않는다. 읽기 화면은 받은 내용을 모두 그린다(「일부만 그렸습니다」 안내를 두지 않는다).
@@ -25,6 +25,9 @@
 - R14. 지시문은 stat 4개 이하, warn 2줄 이하를 권한다. 파서 한도는 그대로 둔다(더 넓다).
 - R15. `project` 줄은 입력창에 `/send-to-project [링크] 전할 말` 을 채우기만 한다(R5 와 같은 채우기, 보내기 IPC 없음). 링크는 `https://claude.ai/code/project/<영숫자·_·->` 만, 전할 말은 한 줄 1500자 이하이고 명령 모양(!, /, #)이나 비밀값 모양(`sendProjectSecret`)이면 단추 없이 이유만 그린다. 렌더러는 채우기 전에 `sendProjectCmd` 로 다시 만들어 같은지 본다. 링크 칸이 비면 `http` 로 시작하는 전할 말은 받지 않는다. 방금(3분 안) 온 마지막 답변이고 입력창이 비어 있으면 한 번만 저절로 채운다(실제로 채웠을 때만 한 번으로 센다). 작업 중에 Enter 를 눌러도 맡아 두지 않는다(`cmdHoldAdd` 의 `cmdprj`). Enter 와 Claude Code 확인 창의 「보내기」는 사용자가 누른다.
 - R16. 선택지는 그 줄만 읽고 고를 수 있어야 한다(사용자 요청 2026-12-28). 형식은 `- 선택지 | 설명 | 출처` 이고 뒤 두 칸은 없어도 된다. 지시문은 번호만 쓰는 것(D-16, U-2, 티켓·PR 번호)을 금지하고, 내용을 풀어 쓴 뒤 괄호에 번호를 붙이게 하며, 번호를 쓴 선택지에는 출처(문서 이름, 번호, 날짜)를 요구한다. 앱은 설명과 출처를 선택지 아래에 작게 그린다(PC·폰·하위 세션 질문 카드). 입력창에 채우거나 하위 세션에 보내는 글은 첫 칸뿐이다. 파서는 `options`(글 배열)를 그대로 두고 설명·출처가 하나라도 있을 때만 `notes`(`{desc, src}` 배열)를 더한다. 첫 칸이 비면 묶음을 원문 글로 그린다. 앱은 출처가 맞는지 확인하지 않는다.
+- R17. 가게 카드 `place`(사용자 요청 2026-12-30). 답 속 링크는 누를 수 없는 글로 그리므로(surface-panel.md D6), 가게를 찾은 답은 이 카드로 단추를 준다. 단추는 네이버 예약 화면(`booking.naver.com/booking/<번호>/bizes/<번호>`, `/items/<번호>`까지, `m.` 포함), 가게 화면(`map.naver.com/p/entry/place/<번호>`), 지도 검색(`map.naver.com/p/search/<말>`)만 연다. `placeLink` 가 맞는 조각으로 주소를 다시 만들어 쿼리와 조각을 버린다. 링크 칸이 비었거나 지도 검색 주소면 카드에 보이는 가게 이름으로 검색 주소를 만든다. 다른 주소면 단추 없이 까닭을 적는다. 열기는 사용자가 누를 때만 하고, 맥은 main 이 `placeLink` 로 다시 확인한 뒤 기본 브라우저로 연다(`files:place-open`). 폰은 같은 판정(`/place.js`)으로 새 창을 연다. 맥은 열지 못하면 카드에 알린다(폰은 새 창 결과를 알 수 없어 알리지 못한다). 단추 글은 열리는 화면대로다(「네이버 예약 열기」, 「네이버 가게 보기」, 「네이버 지도에서 찾기」). 앱은 번호가 그 가게의 것인지 검사하지 못한다(스킬 `place-booking` 이 확인한다).
+- R18. 예약한 뒤의 카드 `booked`: 앞 칸에 날짜, 가운데에 가게·시각·주소, 끝에 체크와 「캘린더에 넣음」. 캘린더에 넣고 확인한 뒤에만 쓴다(스킬 규칙. 앱은 캘린더를 대조하지 않는다). 달력에 없는 날짜면 카드 대신 원문 글로 그린다(블록에 다른 부품이 없으면 R2 대로 코드 블록으로 둔다).
+- R19. 업종 그림은 앱 상수 여섯(hair, food, cafe, clinic, stay, 그 밖은 shop)뿐이고 가게 로고와 네이버 로고는 쓰지 않는다. 블록에 `place`·`booked` 만 있으면 출처 표지와 끝 선(R4)을 그리지 않는다. 단추 색은 `--accent` 다(palette.md §3). 카드 폭이 420px 이하이거나 폰이면 단추와 「캘린더에 넣음」이 글 아래로 내려가고 단추 높이가 44px 이다.
 
 ## 흐름
 1. 앱 세션을 띄울 때 `scripts/maru-claude.sh` 가 지시문 파일을 검사해 `--append-system-prompt` 로 붙인다. 붙였을 때만 `MARU_SURFACE=1` 을 넘긴다.
@@ -56,6 +59,8 @@
 | choice | `choice: 질문` 뒤에 `- 선택지` | 2~5개. `- 선택지 \| 설명 \| 출처`(R16). 선택지 120, 설명 300, 출처 200, 질문 300자 |
 | next | `next: 글` | 3줄. 120자 |
 | project | `project: 이름 \| 전할 말 \| 링크(선택)` | 블록에 1개. 이름 60자, 전할 말 1500자(R15) |
+| place | `place: 가게 이름 \| 주소 \| 전화 \| 업종 \| 링크(선택)` | booked 와 합쳐 5개. 이름 60, 주소 100, 전화 30자(R17) |
+| booked | `booked: 가게 이름 \| 2026-12-31 15:00 \| 주소` | place 와 합쳐 5개(R18) |
 
 - 블록 전체: 2000줄, 200000자(`SURF_LINES_MAX`, `SURF_CHARS_MAX`). 답변을 일부만 그리지 않도록 크게 잡았다. 그래프는 3개까지.
 - 연달은 `card`, `check`, `warn`, `range`, `strip` 줄은 한 묶음이다.
@@ -72,6 +77,9 @@
 | surf-icons | app/lib/surface-talk.js | `const SURF_ICONS = new Set(` | 아이콘 허용 목록 |
 | surf-num | app/lib/surface-talk.js | `function surfNum(s) {` | 그래프 숫자의 엄격한 해석 |
 | send-project-cmd | app/lib/surface-talk.js | `function sendProjectCmd(link, msg) {` | Project 로 보낼 명령 글을 만들고 검사한다(R15) |
+| place-link | app/lib/place.js | `function placeLink(u) {` | 가게 카드 단추로 열 주소를 확인하고 다시 만든다(R17) |
+| surf-place | app/renderer/renderer-fill.js | `function surfPlace(box, p) {` | 가게 카드를 그린다(폰은 `m.js` 의 `place`) |
+| place-open | app/main/files.js | `ipcMain.handle('files:place-open', async (e, url) => {` | 주소를 다시 확인하고 연다 |
 | surf-axis | app/lib/surface-talk.js | `function surfAxis(values, zeroBase) {` | 그래프 눈금을 정한다 |
 | surf-parse | app/lib/surface-talk.js | `function surfaceParse(text) {` | 블록 글을 부품 목록으로 바꾸는 파서 |
 | surf-talk-surface | app/lib/surface-talk.js | `function talkSurface(blocks, mdTruncated) {` | 답변의 마지막 블록을 화면 블록으로 바꾼다 |

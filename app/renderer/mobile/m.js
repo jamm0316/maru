@@ -7,7 +7,7 @@ const DRAFT = 'maru.mobile.draft'; // 쓰던 글: 대화마다 따로, 앱을 �
 const CO_ON = 'maru.mobile.coOn'; // 이 폰에 회사 칸이 켜져 있었는지: 맥이 쉬는 중에 열어도 입력창을 보이려고 기억한다
 const TICKET = 'maru.mobile.ticket'; const PAIR_WAIT_MS = 10 * 60 * 1000; // 맥의 「연결」을 기다리는 짝짓기 하나
 let pairRun = null; // 지금 묻고 있는 짝짓기(그만두면 null)
-const BUILD = '1230a'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
+const BUILD = '1230b'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
 const $app = document.getElementById('app');
 // 화면 글(한국어·영어). 폰 언어가 한국어면 한국어, 아니면 영어
 const STR = {
@@ -664,6 +664,23 @@ function strip(c) {
   if (c.sub) tx.appendChild(el('div', 'sf-s', String(c.sub)));
   d.append(ic, tx); return d;
 }
+// 가게 카드(surface-block R17~R19): 맥과 같은 판정(place.js)으로 네이버 주소만 누른 그 순간에 연다
+const PL = globalThis.MaruLibParts;
+function place(box, p) {
+  const PT = (k) => PL.placeText(LANG, k); const ico = (k) => svg([['path', { d: PL.PLACE_ICON[k] }]]);
+  const c = el('div', 'plc'); const ic = el('div', 'plc-i'); const tx = el('div', 'plc-x'); tx.appendChild(el('div', 'plc-n', String(p.name || '')));
+  if (p.t === 'booked') {
+    const w = PL.placeWhenText(p, LANG); if (!w) return;
+    ic.append(el('span', 'plc-m', w.mon), el('span', 'plc-d', w.day)); tx.appendChild(el('div', 'plc-w', w.line)); if (p.addr) tx.appendChild(el('div', 'plc-s', String(p.addr)));
+    const ok = el('div', 'plc-ok'); ok.append(ico('done'), el('span', '', PT('cal'))); c.append(ic, tx, ok); box.appendChild(c); return;
+  }
+  ic.setAttribute('aria-hidden', 'true'); ic.appendChild(ico(PL.placeCat(p.cat)));
+  const sub = [p.addr, p.tel].filter(Boolean).join(' · '); if (sub) tx.appendChild(el('div', 'plc-s', sub));
+  const l = PL.placeLink(p.url); if (!l || l.kind === 'find') tx.appendChild(el('div', 'plc-s', PT(l ? 'findHint' : 'bad')));
+  c.append(ic, tx);
+  if (l) { const b = el('button', 'plc-b'); b.setAttribute('aria-label', PT(l.kind) + ', ' + PT('out')); b.append(el('span', '', PT(l.kind)), ico('out')); b.onclick = () => window.open(l.url, '_blank', 'noopener'); c.appendChild(b); }
+  box.appendChild(c);
+}
 // 마루 화면 블록(maru-surface): 제목·부품을 카드 하나로. 단추(선택지·이어서 말하기)는 입력창을 채우기만 한다
 function surface(host, b) {
   const root = el('div', 'sf'); let box = root;
@@ -681,6 +698,7 @@ function surface(host, b) {
     else if (p.t === 'text') box.appendChild(el('p', 'pre', String(p.text || '')));
     else if (p.t === 'note') { const d = el('div', 'sf-note' + (p.kind === 'warn' ? ' warn' : ''), String(p.text || '')); if (p.cond) d.appendChild(el('div', 'sf-s', String(p.cond))); box.appendChild(d); }
     else if (p.t === 'project') { const d = el('div', 'sf-card'); d.appendChild(el('div', 'sf-ct', String(p.name || ''))); if (p.msg) d.appendChild(el('div', 'sf-cd', String(p.msg))); d.appendChild(el('div', 'sf-s', T('projMac'))); box.appendChild(d); }
+    else if (p.t === 'place' || p.t === 'booked') place(box, p);
     else if (p.t === 'cards') for (const c of items) { const d = el('div', 'sf-card'); const top = el('div', 'sf-ct', String(c.title || '')); if (c.tag) top.appendChild(el('span', 'sf-tag', String(c.tag))); d.appendChild(top); if (c.desc) d.appendChild(el('div', 'sf-cd', String(c.desc))); box.appendChild(d); }
     else if (p.t === 'checks') for (const c of items) { const d = el('div', 'sf-row'); d.appendChild(el('span', 'sf-ck ' + (c.state || ''), ST_MARK[c.state] || '·')); const tx = el('div'); tx.appendChild(el('div', '', String(c.item || ''))); if (c.basis) tx.appendChild(el('div', 'sf-s', String(c.basis))); d.appendChild(tx); box.appendChild(d); }
     else if (p.t === 'stats') { const g = el('div', 'sf-stats'); for (const c of items) { const d = el('div', 'sf-stat'); d.appendChild(el('div', 'sf-s', String(c.label || ''))); d.appendChild(el('div', 'sf-v' + (c.trend === 'warn' ? ' warn' : ''), String(c.value || '') + (c.trend === 'up' ? ' ↑' : c.trend === 'down' ? ' ↓' : ''))); if (c.note) d.appendChild(el('div', 'sf-s', String(c.note))); g.appendChild(d); } box.appendChild(g); }

@@ -17,6 +17,7 @@ const P = isNode
     require('./lib/setup-children'),
     require('./lib/skill-revise'),
     require('./lib/connect'),
+    require('./lib/place'),
     require('./lib/list-send'),
     require('./lib/surface-talk'),
     require('./lib/surface-proto'),
@@ -38,6 +39,7 @@ const P = isNode
 const {
   CONN_KINDS, CONN_MAC, CONN_SWITCH, CONN_ACTIONS, CONN_ACTS, CONN_ICON, CONN_REQ_MAX_BYTES, CONN_REST_MS, CONN_KEEP_MS, connNameOk, connParseRequest, connSignText, connAnswerJson, connKey, connRestClean, connResting,
   connDecide, connNext, connAnswerFor, connNeedsGo, connFindServer, connAutoWord, connBoolWord, connView, connText, connPhoneActOk, connGoText, connIsGo, connRows, connPhoneRows,
+  PLACE_NAME_MAX, PLACE_ADDR_MAX, PLACE_TEL_MAX, PLACE_MAX, PLACE_ICON, placeLink, placeFind, placeCardLink, placeWhen, placeWhenText, placeCat, placeText, placeOnly,
   LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView,
   ROUTINE_WINDOW, ROUTINE_TIME, ROUTINE_HOUR, ROUTINE_WAIT_MS, routineUse, routineDay, routineParse, routineNew, routineRecovered, routineSkills, cleanLabel, routineAskable, routineOpen, routineChoose, routineSet, localDay, schedRoutineDef,
   modelJsonSplit, tokenLedgerLine, busyTextRisky, READ_FINISH_INLINE_MS, READ_FINISH_PHONE_MS, READ_FINISH_MAX_MS, finishSendVerdict, READ_RETRY_MS, sendRetryMs, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
@@ -238,6 +240,7 @@ const api = {
   MOBILE_CALLS, mobileGreetList, MOBILE_PAST_MAX, mobileChatName, mobileChatRole, mobileResumeMenu, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_TICKET_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileNeedsMac, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq,
   CONN_KINDS, CONN_MAC, CONN_SWITCH, CONN_ACTIONS, CONN_ACTS, CONN_ICON, CONN_REQ_MAX_BYTES, CONN_REST_MS, CONN_KEEP_MS, connNameOk, connParseRequest, connSignText, connAnswerJson, connKey, connRestClean, connResting,
   connDecide, connNext, connAnswerFor, connNeedsGo, connFindServer, connAutoWord, connBoolWord, connView, connText, connPhoneActOk, connGoText, connIsGo, connRows, connPhoneRows,
+  PLACE_NAME_MAX, PLACE_ADDR_MAX, PLACE_TEL_MAX, PLACE_MAX, PLACE_ICON, placeLink, placeFind, placeCardLink, placeWhen, placeWhenText, placeCat, placeText, placeOnly,
   LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView,
   ROUTINE_WINDOW, ROUTINE_TIME, ROUTINE_HOUR, ROUTINE_WAIT_MS, routineUse, routineDay, routineParse, routineNew, routineRecovered, routineSkills, cleanLabel, routineAskable, routineOpen, routineChoose, routineSet, localDay, schedRoutineDef,
 };

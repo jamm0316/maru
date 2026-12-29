@@ -7,7 +7,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
-- Ask Maru to find a local shop and it now looks beyond one map, then gives you a link that opens the booking page, the shop page, or a map search for it, whichever is closest. Tell Maru the time you booked and it adds the visit to your calendar.
+- Ask Maru to find a local shop and it now looks beyond one map, then answers with a shop card. Its button opens the Naver booking page, the shop page, or a map search, whichever is closest. Tell Maru the time you booked and it adds the visit to your calendar and shows the date. Works on the Mac and the phone.
 - On the Mac, PDFs in the file preview now behave like documents: select and copy text, and click links.
 
 ### Fixed
