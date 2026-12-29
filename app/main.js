@@ -33,6 +33,7 @@ require('./main/mobile-chats'); // 폰의 「대화」 목록(mobile.js 가 쓴�
 const BACKUP = require('./main/backup');
 require('./main/projects');
 require('./main/learned'); // 설정 「익힌 일」
+const CONN = require('./main/connect-card'); // 대화 속 연결 카드
 
 ipcMain.on('app:rendered', (e) => {
   if (!SYS.fromMain(e)) return;
@@ -96,6 +97,7 @@ app.whenReady().then(() => {
     if (TEST_FX) for (const w of wsOrder()) if (w.term) WS.writeFxState(w);
     for (const w of wsOrder()) if (w.unavailable && WS.dirOk(w.cwd)) { w.unavailable = false; WS.wsChanged(false); } // 디스크가 다시 연결됨
     ASK.askPoll(); // 질문 카드: askon 유지(10초마다 mtime)와 질문 요청 읽기
+    CONN.connTick(); // 연결 카드: 표지 유지·요청 읽기·상태 다시 보기
     WS.trackUnread();
     SYS.trackRc();
     READ.autoCompactTick().catch(() => {}); // 자동 압축: 조건이 맞으면 /compact 한 줄(app/CLAUDE.md 의 예외, R46)

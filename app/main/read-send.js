@@ -1295,7 +1295,7 @@ function fakeTalkRes() {
     fakeTalk = { key: 'fake', items: r.items, more: r.more, kids: [{ id: 'kid-0001', title: '독서 모임 안내문 쓰기', done: false }, { id: 'kid-0002', title: '사진 폴더 정리', done: true }, { id: 'kid-0003', title: '가을 여행 일정과 숙소 후보를 비교해서 한 장으로 정리하고 예산까지 다시 계산하기', done: false }],
       turns: [{ at: at(0), k: 'report', ids: ['kid-0001'] }, { at: at(3) - 5000, k: 'tell', ids: ['kid-0003'] }, { at: at(3) - 4000, k: 'tell', ids: ['kid-0001'] }, { at: at(3) - 3000, k: 'tell', ids: ['kid-0002'] }, { at: at(5) - 3000, k: 'read', ids: ['kid-0002'] }] };
   }
-  if (!fakeTalk && (TEST_UI === 'readsurflive' || TEST_UI === 'readsask')) { // 시험 전용: 끝난 턴 하나(서피스는 확인 안 됨으로 굳음)와 진행 중인 턴 하나(서피스가 시간에 따라 바뀜). 데이터는 모두 가상이다
+  if (!fakeTalk && (TEST_UI === 'readsurflive' || TEST_UI === 'readsask' || TEST_UI === 'readconn')) { // 시험 전용: 끝난 턴 하나(서피스는 확인 안 됨으로 굳음)와 진행 중인 턴 하나(서피스가 시간에 따라 바뀜). 데이터는 모두 가상이다
     const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
     const r = L.talkParse([row(0, 'user', '가상 구역을 점검해 줘.'), row(1, 'assistant', '점검을 마쳤습니다. 가상 구역 두 곳을 확인했습니다.'), row(2, 'user', '이어서 빌드하고 시험까지 돌려 줘.')].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
@@ -1392,7 +1392,7 @@ function surfOut(ops, items, acts, kids) {
 }
 let fakeSurfT0 = 0;
 function fakeSurfOut(items) { // 시험 전용(MARU_APP_UI=readsurflive): 지어낸 op 열을 시간에 맞춰 재생한다. 디스크를 읽지 않는다
-  if (!(TEST_UI === 'readsurflive' || TEST_UI === 'readsask')) return [];
+  if (!(TEST_UI === 'readsurflive' || TEST_UI === 'readsask' || TEST_UI === 'readconn')) return [];
   if (!fakeSurfT0) fakeSurfT0 = Date.now();
   const el = Date.now() - fakeSurfT0;
   const us = items.filter((x) => x && x.role === 'user');

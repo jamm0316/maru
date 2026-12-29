@@ -99,6 +99,33 @@ ASK_DESC = (
     "The result is JSON: action answer (values by part id), skip, or timeout. On skip or timeout do not ask again now. "
     "Never ask for passwords, keys or tokens. If the reading view cannot show the card, the call fails at once: then ask in your answer text instead."
 )
+CONN_DESC = (
+    "Ask the user to connect something you are blocked on, inside the Maru app: a card in this chat with a button. The app writes the card's text and checks the real state first, "
+    "so call this when a task the user asked for needs access you do not have (Calendar or Reminders not allowed, a macOS permission error such as -1743, "
+    "a service whose MCP server needs authentication). Do not tell the user to open System Settings or a terminal instead. "
+    "kind: calendar, reminders, automation (control one Mac app; name = its English app name, e.g. Notes), accessibility, screen (Screen Recording), "
+    "connector (a service; name = its name in the MCP list without the 'claude.ai ' prefix, e.g. Gmail). "
+    "asked: true only when the user's latest message itself asks for the thing that needs this connection. "
+    "The call blocks until the user finishes, declines, or 9 minutes pass. The result is JSON with action and a note that says what to do next. "
+    "One card at a time. Never call it for something the task does not need, and never ask for passwords or tokens."
+)
+CONN_KINDS = ("calendar", "reminders", "automation", "accessibility", "screen", "connector")
+CONN_NAMED = ("automation", "connector")
+CONN_NAME_MAX = 40
+CONN_WAIT = 540
+CONN_ACTIONS = ("connected", "already", "skip", "rest", "refused", "space", "unknown")
+CONN_NOTES = {
+    "connected": "It is connected now. Go on with the task.",
+    "connector": "It is connected, but this conversation sees it only after it is reopened. The app shows a button for that. End your turn now with one short sentence that says so. Do not retry the service in this turn.",
+    "already": "The app sees this permission as already on, so no card was shown. If the task still fails, the cause is something else; tell the user what failed. For a connector, the user may need to open a new chat.",
+    "skip": "The user chose not to connect it now. Do not ask again. Go on without it, or say in one sentence what is missing.",
+    "rest": "The user declined this in the last 7 days, so no card was shown. Do not push. Go on without it, or say in one sentence what is missing.",
+    "refused": "macOS did not allow it. The card stays with a button to System Settings. Do not ask again now; say in one sentence what is missing.",
+    "space": "This is a company space, so the personal calendar and reminders are not offered here. Go on without them.",
+    "unknown": "The app could not find it or could not check it, so no connection was made. Tell the user in one sentence what is missing.",
+    "timeout": "No answer yet. The card stays in the chat, and the user can press it later to go on. End your turn with one short sentence that says what is waiting.",
+}
+CONN_NOT_HERE = "the connection card can't be shown here (this session is not running in the Maru app). Say in your answer what is missing instead."
 # 서버 지시문(initialize 의 instructions): Claude Code 가 시스템 프롬프트에 넣는다. 도구 설명과 달리 도구가 미뤄져도 보인다(live-surface.md R26)
 # @MX:ANCHOR [surf-mcp-bg] 백그라운드로 돌리고 대화를 이어 가는 규칙(모든 앱 세션)
 # @MX:SPEC docs/specs/live-surface.md
@@ -130,7 +157,9 @@ INSTRUCTIONS = (
     "- Then end the turn with one short sentence in the user's language: what runs, and that they can keep talking.\n"
     "- When the completion notification arrives, the app turns the matching item to ok (completed) or fail (failed, killed, stopped) by itself. "
     "Read the result and answer the user's question with it, as you would have answered directly.\n"
-    "- Answer new user messages while jobs run. Do not start a second copy of a job that is still running."
+    "- Answer new user messages while jobs run. Do not start a second copy of a job that is still running.\n"
+    "- Blocked by a missing permission or connection (Calendar, Reminders, controlling a Mac app, Accessibility, Screen Recording, a service that needs sign-in): "
+    "call the connect tool instead of telling the user to change settings."
 )
 TOOLS = [
     {
@@ -179,6 +208,19 @@ TOOLS = [
                 "wait": {"type": "integer", "minimum": 30, "maximum": 540},
             },
             "required": ["parts"],
+        },
+    },
+    {
+        "name": "connect",
+        "description": CONN_DESC,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": list(CONN_KINDS)},
+                "name": {"type": "string", "description": "app or service name; only for automation and connector"},
+                "asked": {"type": "boolean"},
+            },
+            "required": ["kind"],
         },
     },
 ]
@@ -795,8 +837,8 @@ def sask_unlink(d, name, ident=None):
         pass
 
 
-def sask_read_answer(d, name, me, rid, parts, n):
-    """답 파일을 읽어 검증한다. -> ('answer', values) | ('skip', {}) | None(아직 없음·틀림: 틀린 파일은 지운다)"""
+def sask_take(d, name, me):
+    """답 파일을 한 번 읽고 지운다. -> dict | None. 일반 파일이 아닌 것은 따라가지 않는다"""
     st = sask_regular(d, name, me)
     if st is None:
         try:
@@ -814,12 +856,18 @@ def sask_read_answer(d, name, me, rid, parts, n):
         a = json.loads(raw.decode("utf-8")) if len(raw) <= SASK_MAXANS else None
     except (OSError, ValueError):
         a = None
-    ok = isinstance(a, dict) and a.get("v") == 1 and a.get("id") == rid and a.get("action") in ("answer", "skip")
+    sask_unlink(d, name, (st.st_dev, st.st_ino))
+    return a if isinstance(a, dict) else None
+
+
+def sask_read_answer(d, name, me, rid, parts, n):
+    """답 파일을 읽어 검증한다. -> ('answer', values) | ('skip', {}) | None(아직 없음·틀림: 틀린 파일은 지운다)"""
+    a = sask_take(d, name, me)
+    ok = a is not None and a.get("v") == 1 and a.get("id") == rid and a.get("action") in ("answer", "skip")
     if ok:
         act = a["action"]
         vals = a.get("values") if act == "answer" else {}
         ok = (act == "skip" or sask_values_ok(parts, vals)) and sask_sig_ok(n, a.get("sig"), sask_sign_text(rid, act, parts, vals))
-    sask_unlink(d, name, (st.st_dev, st.st_ino))
     return (a["action"], a.get("values") if a["action"] == "answer" else {}) if ok else None
 
 
@@ -877,41 +925,36 @@ def sask_record(s, rid, title, parts, action, values):
     append_op({"v": 1, "op": "put", "s": s, "at": now_ms(), "parts": [tb]})
 
 
-# @MX:ANCHOR [surf-mcp-ask] 질문 카드를 내고 서명한 답을 기다린다(live-surface R32~R37)
-# @MX:SPEC docs/specs/live-surface.md
-def call_ask(a, rpc_id=None):
-    err, parts = check_ask(a)
-    if err:
-        return err, True
+# @MX:ANCHOR [surf-mcp-card] 요청 파일을 쓰고 앱의 서명한 답을 기다린다. 질문 카드(sask)와 연결 카드(conn)가 함께 쓴다
+# @MX:SPEC docs/specs/connect-card.md
+def card_wait(kind, rid, body, wait, read, rpc_id):
+    """-> (오류 글 | None, (동작, 값))"""
+    not_here = SASK_NOT_HERE if kind == "sask" else CONN_NOT_HERE
     sid = os.environ.get("MARU_APP_SESSION", "")
     pub = os.environ.get("MARU_ASK_PUB", "")
     if not SESS_RE.match(sid) or not SASK_PUB_RE.fullmatch(pub):
-        return SASK_NOT_HERE, True
+        return not_here, None
     n = int(pub, 16)
     d = state_dir()
     me = os.getuid()
     try:
         ds = os.lstat(d)
     except OSError:
-        return SASK_NOT_HERE, True
+        return not_here, None
     if stat.S_ISLNK(ds.st_mode) or not stat.S_ISDIR(ds.st_mode) or ds.st_uid != me:
-        return SASK_NOT_HERE, True
-    on = sask_regular(d, sid + ".saskon", me)
+        return not_here, None
+    on = sask_regular(d, sid + "." + kind + "on", me)
     if on is None or time.time() - on.st_mtime > SASK_FRESH:
-        return SASK_NOT_HERE, True
-    req_name, ans_name = sid + ".sask.json", sid + ".sask.ans.json"
+        return not_here, None
+    req_name, ans_name = sid + "." + kind + ".json", sid + "." + kind + ".ans.json"
     if os.path.lexists(os.path.join(d, req_name)) and not sask_stale_req(d, req_name, me):
-        return "another question card is already open; wait for it to finish", True
+        return "another question card is already open; wait for it to finish", None
     sask_unlink(d, ans_name)   # 지난 답이 남아 있으면 지운다(id 가 달라 쓰이지는 않는다)
-    rid = os.urandom(8).hex()
     now = time.time()
-    wait = a.get("wait", SASK_WAIT[2])
-    s = a.get("s", "main")
-    req = {"v": 1, "id": rid, "pid": os.getpid(), "at": int(now), "until": int(now) + wait, "s": s, "parts": parts}
-    if "title" in a:
-        req["title"] = a["title"]
+    req = {"v": 1, "id": rid, "pid": os.getpid(), "at": int(now), "until": int(now) + wait}
+    req.update(body)
     data = json.dumps(req, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    tmp = os.path.join(d, ".sask.%s.tmp" % rid)
+    tmp = os.path.join(d, ".%s.%s.tmp" % (kind, rid))
     ident = None
     try:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -924,7 +967,7 @@ def call_ask(a, rpc_id=None):
         os.link(tmp, os.path.join(d, req_name))   # 자리에 무엇이 있으면 실패한다(덮어쓰지 않는다)
     except OSError:
         sask_unlink(d, os.path.basename(tmp))
-        return "could not open the question card", True
+        return "could not open the question card", None
     sask_unlink(d, os.path.basename(tmp))
     result = ("timeout", {})
     old = (signal.signal(signal.SIGTERM, sask_term), signal.signal(signal.SIGHUP, sask_term))
@@ -932,7 +975,7 @@ def call_ask(a, rpc_id=None):
     ASKING = {"rpc": rpc_id, "cancel": False}
     try:
         while time.time() < req["until"]:
-            got = sask_read_answer(d, ans_name, me, rid, parts, n)
+            got = read(d, ans_name, me, n)
             if got:
                 result = got
                 break
@@ -949,6 +992,70 @@ def call_ask(a, rpc_id=None):
         sask_unlink(d, ans_name)
         signal.signal(signal.SIGTERM, old[0])
         signal.signal(signal.SIGHUP, old[1])
+    return None, result
+
+
+def check_conn(a):
+    if not isinstance(a, dict) or set(a) - {"kind", "name", "asked"}:
+        return "arguments must be an object with kind, name?, asked?"
+    if a.get("kind") not in CONN_KINDS:
+        return "kind must be one of " + ", ".join(CONN_KINDS)
+    if "asked" in a and not isinstance(a["asked"], bool):
+        return "asked must be true or false"
+    named = a["kind"] in CONN_NAMED
+    if named != ("name" in a):
+        return "name is required for automation and connector, and not used for other kinds"
+    v = a.get("name", "")
+    # 앱의 connNameOk(app/lib/connect.js)와 같은 규칙. 어긋나면 앱이 요청을 버려 끝까지 기다리게 된다
+    n = v.strip() if isinstance(v, str) else ""
+    ok = n and ulen(n) <= CONN_NAME_MAX and n[0].isalnum() and (n[-1].isalnum() or n[-1] == "+") and all(c.isalnum() or c in " .&+_-" for c in n)
+    if named and not ok:
+        return "name must be a short app or service name (up to %d characters)" % CONN_NAME_MAX
+    return None
+
+
+# @MX:ANCHOR [surf-mcp-conn] 연결 카드를 띄우고 결과를 기다린다(connect-card R1·R2). 카드의 문구는 앱이 쓴다
+# @MX:SPEC docs/specs/connect-card.md
+def call_connect(a, rpc_id=None):
+    err = check_conn(a)
+    if err:
+        return err, True
+    rid = os.urandom(8).hex()
+
+    def read(d, name, me, n):
+        o = sask_take(d, name, me)
+        ok = o is not None and o.get("v") == 1 and o.get("id") == rid and o.get("action") in CONN_ACTIONS
+        ok = ok and sask_sig_ok(n, o.get("sig"), "\n".join(["maru-conn-v1", rid, o["action"]]).encode("utf-8"))
+        return (o["action"], {}) if ok else None
+
+    body = {"k": a["kind"], "asked": a.get("asked", False)}
+    if "name" in a:
+        body["name"] = a["name"].strip()
+    err, result = card_wait("conn", rid, body, CONN_WAIT, read, rpc_id)
+    if err:
+        return err, True
+    act = result[0]
+    if act == "cancel":
+        return None, False
+    note = CONN_NOTES["connector" if act == "connected" and a["kind"] == "connector" else act]
+    return json.dumps({"action": act, "note": note}), False
+
+
+# @MX:ANCHOR [surf-mcp-ask] 질문 카드를 내고 서명한 답을 기다린다(live-surface R32~R37)
+# @MX:SPEC docs/specs/live-surface.md
+def call_ask(a, rpc_id=None):
+    err, parts = check_ask(a)
+    if err:
+        return err, True
+    rid = os.urandom(8).hex()
+    wait = a.get("wait", SASK_WAIT[2])
+    body = {"s": a.get("s", "main"), "parts": parts}
+    if "title" in a:
+        body["title"] = a["title"]
+    err, result = card_wait("sask", rid, body, wait, lambda d, name, me, n: sask_read_answer(d, name, me, rid, parts, n), rpc_id)
+    if err:
+        return err, True
+    s = body["s"]
     act, vals = result
     sask_record(s, rid, a.get("title", ""), parts, act, vals)
     if act == "cancel":
@@ -965,10 +1072,10 @@ ASKING = None   # 기다리는 surface_ask: {"rpc": JSON-RPC id, "cancel": 취�
 
 def call_tool(name, args, rpc_id=None):
     warn = None
-    if name == "surface_ask":
+    if name in ("surface_ask", "connect"):
         if ASKING is not None:
             return "another question card is already open; wait for it to finish", True
-        return call_ask(args, rpc_id)
+        return (call_ask if name == "surface_ask" else call_connect)(args, rpc_id)
     if name not in ("surface_put", "surface_patch"):
         return "unknown tool", True
     err = check_args(name, args)

@@ -79,7 +79,8 @@
       "Bash(maru decide *)",
       "mcp__maru__surface_put",
       "mcp__maru__surface_patch",
-      "mcp__maru__surface_ask"
+      "mcp__maru__surface_ask",
+      "mcp__maru__connect"
     ]
   },
   "hooks": {

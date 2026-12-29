@@ -5,6 +5,7 @@ const { ipcMain, shell, net, app } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const L = require('../lib');
+Object.assign(module.exports, { connectStart, connectState, connectOpen, connectStop }); // 대화 속 연결 카드(connect-card)가 같은 길을 쓴다
 const ST = require('./state');
 const SYS = require('./system');
 const SP = require('./spaces');
@@ -93,8 +94,8 @@ function jobStop(key) {
   jobs.delete(key); clearTimeout(x.timer);
   if (!x.exited) { try { x.p.kill(); } catch { /* 이미 끝남 */ } }
 }
-function connectStart(name) {
-  const space = SP.curSpace() || 'me';
+function connectStart(name, sp) {
+  const space = sp || SP.curSpace() || 'me';
   if (!L.mcpNameOk(name) || !SYS.mcpKnownName(space, name)) return Promise.resolve({ ok: false, reason: 'name' });
   const key = jobKey(space, name);
   const have = jobs.get(key);
@@ -123,8 +124,9 @@ function connectStart(name) {
   })();
 }
 // -> { ok, running, url(있다는 표시만), needPaste, done, unsupported, failed }
-function connectState(name) {
-  const x = jobs.get(jobKey(SP.curSpace() || 'me', name));
+function connectStop(name, sp) { jobStop(jobKey(sp || SP.curSpace() || 'me', name)); }
+function connectState(name, sp) {
+  const x = jobs.get(jobKey(sp || SP.curSpace() || 'me', name));
   if (!x) return { ok: true, running: false, none: true };
   const unsupported = x.unknown && x.exited && x.code !== 0;
   const done = x.exited && x.code === 0 || x.success;
@@ -137,8 +139,8 @@ function connectPaste(name, url) {
   x.needPaste = false; x.out = '';
   return { ok: true };
 }
-function connectOpen(name) {
-  const x = jobs.get(jobKey(SP.curSpace() || 'me', name));
+function connectOpen(name, sp) {
+  const x = jobs.get(jobKey(sp || SP.curSpace() || 'me', name));
   if (!x || !L.mcpLoginUrlOk(x.url)) return { ok: false };
   shell.openExternal(x.url).catch(() => { /* 열기 실패는 무시 */ });
   return { ok: true };

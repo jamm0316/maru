@@ -255,21 +255,21 @@ t('settingsRows: 구획 모양 {sections, cur}, 회사 칸에서는 개인 점�
   for (const lang of ['ko', 'en']) for (const k of ['set.sec.me', 'set.sec.co', 'set.sec.me.locked', 'set.sec.me.go', 'set.cur.me', 'set.cur.co', 'auth.co.ok', 'act.hooksSync', 'reset.pick.title', 'reset.pick.ok', 'reset.pick.me', 'reset.pick.co', 'reset.co.title', 'reset.co.detail', 'reset.detail.also']) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, lang + ' ' + k);
 });
 t('settingsGroups: 묶음 8개로 나누고(「익힌 일」은 「기억」 다음), 고칠 것만 「!」, 새벽 정리는 자동 기억 한 줄로, 회사 줄은 같은 묶음의 뒤쪽', () => {
-  const R = (id, status, x) => ({ id, status, ...x }); const allMac = ['home', 'dream', 'acc', 'screen', 'auto', 'cal', 'resume', 'wspv', 'autochild', 'anychild', 'autowake', 'autodone'].map((id) => R(id, 'ok'));
+  const R = (id, status, x) => ({ id, status, ...x }); const allMac = ['home', 'dream', 'cal', 'resume', 'wspv', 'autochild', 'anychild', 'autowake', 'autodone'].map((id) => R(id, 'ok'));
   const me = [R('auth', 'ok'), R('hooks', 'ok'), R('mem', 'ok')];
   const g = L.settingsGroups({ cur: 'me', sections: [{ id: 'mac', rows: allMac }, { id: 'me', rows: me }] });
   assert.deepStrictEqual(g.map((x) => x.id), L.SET_GROUPS); assert.strictEqual(g.length, 8); assert.ok(g.every((x) => !x.bad)); assert.strictEqual(L.SET_GROUPS.indexOf('learned'), L.SET_GROUPS.indexOf('memory') + 1);
   const shown = g.flatMap((x) => x.parts[0].rows.map((r) => r.id)); assert.deepStrictEqual([...shown, 'dream'].sort(), [...allMac, ...me].map((r) => r.id).sort(), '빠지거나 겹치는 줄이 없다');
-  const m2 = allMac.map((r) => (r.id === 'dream' ? R('dream', 'need', { detail: { key: 'dream.no' }, action: 'install' }) : ['acc', 'screen'].includes(r.id) ? R(r.id, 'need') : r));
+  const m2 = allMac.map((r) => (r.id === 'dream' ? R('dream', 'need', { detail: { key: 'dream.no' }, action: 'install' }) : r));
   const g2 = L.settingsGroups({ cur: 'me', sections: [{ id: 'mac', rows: m2 }, { id: 'me', rows: me }, { id: 'company/acme', name: 'Acme', rows: [R('auth', 'need'), R('hooks', 'ok'), R('mem', 'need')] }] });
   const by = (id) => g2.find((x) => x.id === id);
-  assert.deepStrictEqual(g2.filter((x) => x.bad).map((x) => x.id), ['account', 'memory'], '권한을 안 준 것과 빈 기억은 고장이 아니다');
+  assert.deepStrictEqual(g2.filter((x) => x.bad).map((x) => x.id), ['account', 'memory'], '빈 기억은 고장이 아니다');
   const h = by('memory').parts[0].rows[0]; assert.strictEqual(h.id, 'hooks'); assert.strictEqual(h.detail.key, 'dream.no'); assert.strictEqual(h.action, 'install');
-  assert.strictEqual(by('account').parts[1].name, 'Acme'); assert.strictEqual(by('perm').parts.length, 1);
+  assert.strictEqual(by('account').parts[1].name, 'Acme'); assert.strictEqual(by('conn').parts[0].rows.length, 0, '「연결」은 renderer-conn.js 가 그린다');
   assert.ok(L.settingsGroups(null).every((x) => !x.bad && !x.parts[0].rows.length));
   assert.ok(L.settingsShows({ cur: 'me' }, 'company/acme') && !L.settingsShows({ cur: 'company/acme' }, 'me') && !L.settingsShows({ cur: 'company/acme' }, 'company/beta'));
   const rd = srcText('renderer/renderer-settings.js'); assert.ok(!/innerHTML/.test(rd) && !/dataset\.k = 'tog'/.test(rd));
-  for (const lang of ['ko', 'en']) for (const k of [...L.SET_GROUPS.map((x) => 'set.g.' + x), 'set.bad.aria', 'set.count', 'set.perm.ok', 'set.perm.no', 'set.perm.unknown', 'sched.run.switch', 'mob.co.show', 'su.macos.update']) assert.ok(I.t(lang, k) !== k, lang + ' ' + k);
+  for (const lang of ['ko', 'en']) for (const k of [...L.SET_GROUPS.map((x) => 'set.g.' + x), 'set.bad.aria', 'set.count', 'sched.run.switch', 'mob.co.show', 'su.macos.update']) assert.ok(I.t(lang, k) !== k, lang + ' ' + k);
   assert.ok(!/brew/.test(I.t('ko', 'prereq.how.jq') + I.t('en', 'prereq.how.jq')), '사용자에게 명령을 시키지 않는다');
 });
 t('resetScopesPick: 개인 칸은 개인·active 회사 중에서, 회사 칸은 그 회사 하나만, 못 고르면 빈 배열', () => {
