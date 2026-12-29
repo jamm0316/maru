@@ -210,17 +210,16 @@
     };
   })();
 
-  /* ---------- the first screen: Maru back on the ridge with the work ---------- */
+  /* ---------- the first screen: Maru sitting on the app window with the work ---------- */
   var Story = (function () {
-    var sec = $('.story'), hills = [0, 1, 2, 3].map(function (i) { return $('#hill' + i); }), sky = $('#sky'), lay = $('#lights'), copy = $('.hero-copy'), pet = $('.stage .hero-dog');
+    var sec = $('.story'), hills = [0, 1, 2, 3].map(function (i) { return $('#hill' + i); }), sky = $('#sky'), lay = $('#lights'), win = $('.win'), pet = $('.stage .hero-dog');
     var W = 0, H = 0, peak = 0, G = null, L = [];
     function build() {
       var small = phone(), r = rng(7), k, i;
       W = root.clientWidth; H = sec.clientHeight;
-      peak = H * (small ? 0.93 : H < 780 ? 0.90 : 0.86);
-      // Maru sits on the summit, as large as the free height allows.
-      var x = W / 2, foot = peak + ridge(x, W);
-      var top = copy.offsetTop + copy.offsetHeight, size = clamp((foot - top - 34) / 0.8, 110, small ? 300 : 360);
+      peak = H * (small ? 0.86 : 0.80);
+      // Maru sits on the app window, at its right corner beside the words. On a phone, in the middle.
+      var size = small ? 210 : clamp(window.innerHeight * 0.2, 90, 190), x = small ? W / 2 : win.offsetLeft + win.offsetWidth - size * 0.5, foot = win.offsetTop - 5;
       pet.style.setProperty('--dog', size + 'px'); pet.style.transform = 'translate(' + x + 'px,' + (foot + 3) + 'px)';
       stars(fit(sky, W, H, 2), W, H, small ? 90 : 220, 0.78);
       for (i = 0; i < 4; i++) { var g = fit(hills[i], W, H, 1.5); if (i) farHill(g, W, H, FAR[i]); else frontHill(g, W, H, peak); }
@@ -237,7 +236,16 @@
     return { sec: sec, build: build, draw: draw };
   })();
 
-  /* ---------- the four moments: each picture plays once when it comes into view ---------- */
+  /* ---------- the app window: three jobs asked for at once. Plays once, then stays finished ---------- */
+  var win = $('.win');
+  function play() { [500, 1300, 2000, 4000, 6300, 8600, 9900].forEach(function (ms, i) { setTimeout(function () { win.classList.add('t' + (i + 1)); }, ms); }); }
+  if (window.IntersectionObserver && !calm) {
+    win.classList.add('live');
+    var once = new IntersectionObserver(function (en) { if (en.some(function (e) { return e.isIntersecting; })) { once.disconnect(); play(); } }, { threshold: 0.2 });
+    once.observe(win);
+  }
+
+  /* ---------- the three moments: each picture plays once when it comes into view ---------- */
   if (window.IntersectionObserver && !calm) {
     var seen = new IntersectionObserver(function (en) { en.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('on'); seen.unobserve(e.target); } }); }, { threshold: 0.55 });
     $$('.pic').forEach(function (p) { p.classList.add('play'); seen.observe(p); });
