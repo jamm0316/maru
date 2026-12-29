@@ -1416,12 +1416,23 @@ function kidLogClean(list, nowMs) {
   for (const x of Array.isArray(list) ? list : []) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !x.id || x.id.length > 200 || typeof x.p !== 'string' || typeof x.sid !== 'string' || !KID_LOG_HOW.includes(x.how)) continue;
     if (!Number.isFinite(x.at) || !Number.isFinite(x.end) || nowMs - x.end > KID_LOG_TTL_MS) continue;
-    out.push({ id: x.id, p: x.p, sid: x.sid, how: x.how, title: kidLogText(x.title, 80), q: kidLogText(x.q, 160), a: x.how === 'answered' ? kidLogText(x.a, 160) : '', at: x.at, end: x.end });
+    out.push({ id: x.id, p: x.p, sid: x.sid, how: x.how, title: kidLogText(x.title, 80), q: kidLogText(x.q, 160), a: x.how === 'answered' ? kidLogText(x.a, 160) : '', opts: (Array.isArray(x.opts) ? x.opts : []).slice(0, 5).map((o) => kidLogText(o, 120)).filter(Boolean), at: x.at, end: x.end });
   }
   return out.slice(-KID_LOG_MAX);
 }
 function kidLogAdd(list, rec, nowMs) { return kidLogClean([...(Array.isArray(list) ? list : []).filter((x) => x && x.id !== rec.id), { ...rec, end: nowMs }], nowMs); } // 같은 질문은 한 줄만
-function kidLogView(list, parentId, sid, nowMs) { return sid ? kidLogClean(list, nowMs).filter((x) => x.p === parentId && x.sid === sid).map(({ id, how, title, q, a, at }) => ({ id, how, title, q, a, at })) : []; }
+function kidLogView(list, parentId, sid, nowMs) { return sid ? kidLogClean(list, nowMs).filter((x) => x.p === parentId && x.sid === sid).map(({ id, how, title, q, a, opts, at, end }) => ({ id, how, title, q, a, opts, at, end })) : []; }
+// 마루의 답에 든 선택지(choice 부품)가 이미 카드나 기록 줄로 보이는 하위 세션 질문과 같은가(R21d, 순수). 숨겨도 잃는 선택지가 없을 때만 같다고 본다
+// 질문이 같으면 마루의 선택지가 모두 카드에 있을 때, 질문을 바꿔 썼으면 선택지가 서로 똑같고 모두 10자 이상일 때. asks: [{ q, opts, at(ms), end(닫힌 시각 ms, 열려 있으면 없음) }], at: 그 답의 시각(초). 질문이 열려 있던 동안의 답만 본다: 닫힌 뒤에 다시 물으면 답할 카드가 없다
+function kidAskSame(part, asks, at) {
+  if (!part || part.t !== 'choice' || !Array.isArray(part.options) || !part.options.length || !Array.isArray(asks) || !Number.isFinite(at)) return false;
+  const n = (v) => kidLogText(v, 160).replace(/[\s.?!…]+$/, ''); const mine = part.options.map(n); const q = n(part.q);
+  return asks.some((k) => {
+    if (!k || !(k.at / 1000 <= at) || (Number.isFinite(k.end) && at > k.end / 1000)) return false;
+    const his = (Array.isArray(k.opts) ? k.opts : []).map(n); const sameQ = !!q && q === n(k.q);
+    return mine.every((o) => !!o && his.includes(o)) && (sameQ || (his.every((o) => mine.includes(o)) && mine.every((o) => o.length >= 10)));
+  });
+}
 const KID_ASK_TTL_MS = 24 * 3600 * 1000;
 // 마루가 보낸 지시가 그 질문의 선택지를 그대로 옮긴 것인가(마루의 choice 로 답한 길, R21): 지시 전체나 한 줄이 선택지와 같으면 그 선택지, 아니면 ''
 function kidAskTold(text, opts) {
@@ -1818,7 +1829,7 @@ const api = {
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,
   askOffReason, askHistPush, askWhyAt, ASK_MIN_LEFT_SEC, askTimeLeftOk, ASK_ACK_MS, askAckState, askPubHex, askPickStep, askSelState, askSignText,
   askRemainingSec, askView, askBuildAnswer, askAnswerJson, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, talkCompactAt, tellAfterCompact, READ_TALK_SLACK_MS,
-  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPathMode, tellPathDraft, kidLogClean, kidLogAdd, kidLogView, kidAskGone, kidAskTold, KID_ASK_TTL_MS, tellClosesAsk, tellFromUser, TELL_TYPING_MS, tellPath, wakePath,
+  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPathMode, tellPathDraft, kidLogClean, kidLogAdd, kidLogView, kidAskGone, kidAskTold, kidAskSame, KID_ASK_TTL_MS, tellClosesAsk, tellFromUser, TELL_TYPING_MS, tellPath, wakePath,
   PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, promptBoxCheck, promptGhost, promptBoxImages, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, firstSendVerdict,
   READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky, READ_FINISH_INLINE_MS, READ_FINISH_PHONE_MS, READ_FINISH_MAX_MS, finishSendVerdict, READ_RETRY_MS, sendRetryMs,
   queueKeyShown, nowSendVerdict, queuedNowVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,
