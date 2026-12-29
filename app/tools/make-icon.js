@@ -187,7 +187,7 @@ const shrink = (img, px) => (px === 1024 ? img : img.resize({ width: px, height:
 const ogHtml = (dog) => `<body style="margin:0;width:1200px;height:630px;overflow:hidden;background:radial-gradient(circle at 78% 62%,#3a2470 0,#150f26 38%,#0A0A0B 70%);color:#F2F2F3;font-family:Inter,-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif">
 <div style="position:absolute;left:80px;top:172px;font-weight:600;font-size:32px;color:#C4C2CE">Maru, your work partner for Mac</div>
 <div style="position:absolute;left:80px;top:222px;font-weight:700;font-size:124px;line-height:1.1;letter-spacing:-5px">All done.</div>
-<div style="position:absolute;left:80px;top:382px;font-weight:400;font-size:32px;line-height:1.45;color:#C4C2CE">You don’t have to do it all yourself.</div>
+<div style="position:absolute;left:80px;top:382px;font-weight:400;font-size:32px;line-height:1.45;color:#C4C2CE">Give me several jobs. I’ll handle them all at once.</div>
 <img src="data:image/png;base64,${dog.toString('base64')}" style="position:absolute;right:30px;bottom:0;height:480px"></body>`;
 
 async function brand() {
