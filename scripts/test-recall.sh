@@ -268,6 +268,33 @@ _jr = [{"doc": {"id": "j:2026-01-0%d:1" % i, "kind": "journal", "mtype": "journa
 _jd = {"doc": {"id": "j:2026-01-04:1", "kind": "journal", "mtype": "decision", "name": "", "file": "journal/2026-01-04.md", "desc": "결정: 배포는 금요일에 안 한다", "how": ""}, "words": ["배포"], "score": 5}
 _pk = [i for i, _ in _rc.pick(_jr + [_jd] + hm, cm, "ko")]
 check("일지 줄은 한 턴에 1자리만(일지의 결정 줄과 기억은 그대로)", _pk[:2] == ["j:2026-01-01:1", "j:2026-01-04:1"] and sum(1 for i in _pk if i.startswith("j:")) == 2 and len(_pk) >= 3, _pk)
+print("== 뒤에 적힌 결정과 겹치는 [남은 일] 표시(S20)")
+def _jd(day, i, text, scope="project:t/alpha"):
+    tf, n_ = recall.count_terms(text)
+    return {"id": "j:%s:%d" % (day, i), "kind": "journal", "mtype": "journal", "file": "journal/%s.md" % day, "desc": "[남은 일] " + text, "scope": scope, "day": day, "tf": tf, "dl": float(n_)}
+_fill = ["보고서 %d번 초안을 다듬는다" % i for i in range(30)]
+_js = [_jd("2026-12-25", 0, "알파사는 필수 자격의 전공 요건 때문에 보류 중이며, 지원을 계속할지는 사용자가 정해야 한다"),
+       _jd("2026-12-28", 1, "알파사는 필수 자격의 전공 요건 때문에 보류 중이며, 지원을 계속할지는 사용자가 정해야 한다"),
+       _jd("2026-12-25", 2, "정보처리기사 합격 기록을 찾지 못해 자격 절은 쓰지 않았다"),
+       _jd("2026-12-25", 3, "알파사는 필수 자격의 전공 요건 때문에 보류 중이며, 지원을 계속할지는 사용자가 정해야 한다", "project:t/beta")] + [_jd("2026-12-20", 10 + i, x) for i, x in enumerate(_fill)]
+_dc = {"t/alpha": ["D-1 (2026-12-01): 보고서는 한 쪽으로 쓴다", "D-7 (2026-12-27): 알파사 지원을 계속한다. 전공 요건은 크게 보지 않고, 정보처리기사 취득으로 보완한다", "D-8 (2026-12-27): 전공 요건 지원 계속 여부는 묻는다 (대체됨: D-7)"]}
+_out = recall.mark_settled([dict(d) for d in _js], _dc)
+check("그날 뒤에 적힌 결정과 겹치면 번호를 표시하고 줄은 남김", _out[0].get("settled") == "D-7" and _out[0]["desc"].startswith("[남은 일 · 뒤에 적힌 결정 D-7 과 겹침") and "전공 요건" in _out[0]["desc"] and len(_out) == len(_js), _out[0]["desc"])
+check("결정보다 뒤에 적힌 [남은 일]은 그대로", "settled" not in _out[1] and _out[1]["desc"].startswith("[남은 일] "))
+check("긴 낱말 하나만 겹치면 표시하지 않음", "settled" not in _out[2], _out[2]["desc"])
+check("다른 일감의 결정으로는 표시하지 않음", "settled" not in _out[3])
+check("대체된 결정만 겹치면 표시하지 않음", "settled" not in recall.mark_settled([dict(_js[0])] + [dict(d) for d in _js[4:]], {"t/alpha": [_dc["t/alpha"][0], _dc["t/alpha"][2]]})[0])
+check("결정이 없거나 None 이어도 그대로", recall.mark_settled([dict(_js[0])], None)[0]["desc"] == _js[0]["desc"] and recall.mark_settled([dict(_js[0])], {"t/alpha": []})[0]["desc"] == _js[0]["desc"])
+check("표시해도 [남은 일]의 본문은 잘리지 않음", _out[0]["desc"].endswith(_js[0]["desc"][len("[남은 일] "):]))
+check("대체 표지의 다른 모양(빈칸·영어)도 대체로 봄", "settled" not in recall.mark_settled([dict(_js[0])] + [dict(d) for d in _js[4:]], {"t/alpha": [_dc["t/alpha"][0], _dc["t/alpha"][1] + " ( Superseded by D-9)"]})[0])
+check("받은 목록의 원래 항목은 바꾸지 않음", _js[0]["desc"].startswith("[남은 일] ") and "settled" not in _js[0])
+import ctxdelta as _cx
+_pd = os.path.join(T, "s20data", "projects", "t", "alpha"); os.makedirs(_pd, exist_ok=True)
+open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(_pd))), "projects.txt"), "w", encoding="utf-8").write("t|alpha|알파\n")
+open(os.path.join(_pd, "design.md"), "w", encoding="utf-8").write("# 알파\n\n## 결정\n- D-1 (2026-05-01): 짧은 결정\n- D-2 (2026-05-02): " + "가" * 295 + " (대체됨: D-1)\n")
+_dl = _cx.decisions(os.path.join(T, "s20data"), "t/alpha")
+check("300자로 잘린 긴 결정도 대체 표지는 남음", len(_dl) == 2 and "(대체됨" in _dl[1] and "(대체됨" not in _dl[0] and len(_dl[1]) <= 300, repr(_dl)[:160])
+
 print()
 print("통과 %d / %d" % (n - fails, n))
 sys.exit(1 if fails else 0)

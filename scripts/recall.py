@@ -345,6 +345,48 @@ def line_docs(kind, label, lines, scope, file, mtype):
     return out
 
 
+SETTLE_RARE, SETTLE_MIN, SETTLE_WORDS = 0.08, 4, 3   # 그 일감의 줄 8% 이하에만 나오는 조각이 4개 이상, 서로 다른 낱말 3개 이상 겹칠 때만 표시한다(실제 일지의 [남은 일] 124줄에서 3줄 표시. 쌓인 수치로 맞춘 값이 아니다)
+DEC_HEAD_RE = re.compile(r"^\s*-?\s*(D-\d{1,4}) \((\d{4}-\d{2}-\d{2})\)")
+SETTLE_OPEN = "[남은 일] "
+SUPERSEDED_RE = re.compile(r"\(\s*(?:대체됨|superseded)", re.I)   # designdoc.SUPERSEDE_RE 와 같은 모양
+
+
+# @MX:ANCHOR [mem-settled] 뒤에 적힌 결정과 겹치는 [남은 일] 줄에 그 결정 번호를 표시한다
+# @MX:SPEC docs/specs/memory-search.md
+def mark_settled(docs, decs):
+    """일지 [남은 일] 줄에, 같은 일감에서 그날이나 그 뒤에 적힌 결정과 내용이 겹치면 그 결정 번호를 표시한다(memory-search S20).
+    줄을 숨기지 않는다: 겹침 판정이 틀릴 수 있어 대조하라고만 알린다. 표시는 검색 결과와 하위 세션에 넘기는 관련 기억에 그대로 실린다."""
+    by = {}
+    for i, d in enumerate(docs):
+        if d.get("kind") == "journal" and (d.get("scope") or "").startswith("project:") and d.get("desc", "").startswith(SETTLE_OPEN) and d.get("day"):
+            by.setdefault(d["scope"][8:], []).append(i)
+    for k, idx in by.items():
+        heads = []
+        for l in (decs or {}).get(k) or []:
+            m = DEC_HEAD_RE.match(l)
+            if m and not SUPERSEDED_RE.search(l): heads.append((m.group(1), m.group(2), set(count_terms(l[m.end():])[0])))
+        if not heads: continue
+        sets = [h[2] for h in heads] + [set(x) for x in {frozenset(docs[i]["tf"]) for i in idx}]   # 같은 줄이 여러 날 되풀이돼도 한 번만 센다
+        df = {}
+        for st in sets:
+            for t in st: df[t] = df.get(t, 0) + 1
+        cap = max(2, int(len(sets) * SETTLE_RARE))
+        for i in idx:
+            d = docs[i]
+            body = d["desc"][len(SETTLE_OPEN):]
+            words = {}
+            for t, (g, _pos) in tokens(body): words.setdefault(t, set()).add(g)
+            best = None
+            for num, day, ds in heads:
+                if day < d["day"]: continue
+                sh = [t for t in words if t in ds and df.get(t, 0) <= cap]
+                if len(sh) < SETTLE_MIN or len(set().union(*[words[t] for t in sh])) < SETTLE_WORDS: continue
+                if best is None or len(sh) > best[0]: best = (len(sh), num)
+            if best:
+                docs[i] = dict(d, desc="[남은 일 · 뒤에 적힌 결정 %s 과 겹침: 올리기 전에 그 결정과 대조] %s" % (best[1], body), settled=best[1])   # 본문은 이미 상한 안이다. 표지만큼만 길어진다
+    return docs
+
+
 def content_key(scope, desc):
     """한 줄의 내용 열쇠(12자): 범위와 desc(160자)의 공백을 하나로 한 것. 「이미 보여 줌」(ctxdelta)과 씀·안 씀 표시가 같이 쓴다."""
     import hashlib
@@ -700,6 +742,8 @@ def candidates(mem, data, tag, decs, cwd, today, root=""):
         for d in docs:
             e = marks.get(content_key(d.get("scope"), d.get("desc", "")))
             if e and e["auto"]: d["unhelp_auto"] = e["auto"]
+    try: mark_settled(docs, decs)   # 「안 씀」 표시는 원래 줄의 내용 열쇠로 맞춘 뒤에 표시한다
+    except Exception: pass
     return docs
 
 

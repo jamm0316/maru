@@ -119,7 +119,10 @@ def decisions(data, key):
         l = strip_bad(raw.rstrip("\r"))
         if l.startswith("## "): on = l[3:].strip() in DEC_SECTIONS; continue
         if on and DEC_LINE_RE.match(l):
-            out.append(neutralize_body(l.lstrip(" -*"))[:DEC_LINE])
+            t = neutralize_body(l.lstrip(" -*"))
+            if len(t) > DEC_LINE and designdoc.SUPERSEDE_RE.search(t) and not designdoc.SUPERSEDE_RE.search(t[:DEC_LINE]):   # 긴 줄은 끝의 대체 표지가 잘린다: 살아 있는 결정으로 읽히지 않게 표지를 남긴다
+                t = t[:DEC_LINE - 6].rstrip() + " (대체됨)"
+            out.append(t[:DEC_LINE])
     return out
 
 
