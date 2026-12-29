@@ -392,7 +392,8 @@
       if (typeof b.title === 'string' && b.title) head.append(el('h3', 'read-surf-title', b.title)); box.append(head);
     }
     if (typeof b.sub === 'string' && b.sub) { const sp = el('p', 'read-surf-sub'); if (Lib.validOpenToken(b.subO)) sp.append(readPathBtn(b.sub, b.subO)); else sp.textContent = b.sub; box.append(sp); } // 경로 글 하나뿐인 sub 는 미리보기 단추(main 이 토큰을 붙였을 때만)
-    const allParts = Array.isArray(b.parts) ? b.parts : [];
+    let allParts = Array.isArray(b.parts) ? b.parts : [];
+    if (Number.isFinite(ctx.at)) { const rest = allParts.filter((q) => !Lib.kidAskSame(q, kidAskDups(), ctx.at)); const bare = !rest.length && !b.sub && !(Array.isArray(b.next) && b.next.length); if (bare && allParts.length && ctx.more) return; if (!bare) allParts = rest; } // 하위 세션 질문 카드와 같은 질문은 한 번만 보인다(child R21d). 남는 것이 없으면 상자째 그리지 않고, 답 전체가 이 선택지뿐이면 빈 말풍선이 되니 그대로 둔다
     const chk = allParts.filter((q) => q && q.t === 'checks' && Array.isArray(q.items)).flatMap((q) => q.items);
     const parts = allParts.filter((q) => !(q && q.t === 'checks')); // check 는 쓴 자리에 그리지 않는다. 모아서 근거 뒤, 끝의 선택지 앞에 접어 둔다
     let cut = parts.length;
@@ -855,13 +856,13 @@
       if (last && readRevealing && readRevealing.key === ik && readRevealing.node.parentNode === readList) { readRevealing.skipped = true; return readRevealing.node; } // 짜이는 중인 답변은 끝날 때까지 그 노드를 둔다(끝나면 다시 그린다)
       let sig = ''; // 그림이 든 지난(마지막이 아닌) 답변 항목: 내용이 그대로면 항목을 통째로 화면에 둔다(떼지 않으면 프레임이 다시 실리지 않는다)
       if (!last) {
-        sig = readHash(JSON.stringify(it)) + ':' + (typeof lang === 'string' ? lang : '');
+        sig = readHash(JSON.stringify(it)) + ':' + (typeof lang === 'string' ? lang : '') + ':' + (Array.isArray(it.blocks) ? it.blocks : []).flatMap((b) => (b && Array.isArray(b.parts) ? b.parts : [])).map((q, i) => (Lib.kidAskSame(q, kidAskDups(), it.at) ? i : '')).join(''); // 숨긴 선택지가 바뀌면 다시 그린다(child R21d)
         const kept = mmKeep.get(ik);
         if (kept && kept.sig === sig && kept.node.parentNode === readList) { mmKeepUsed.add(ik); for (const k of kept.keys) mmUsed.add(k); return kept.node; }
       }
       const wrap = el('div', 'read-item'); wrap.dataset.ik = ik; const box = el('div', 'read-a');
       wrap.append(readSumSlot(idx, ik)); // 답변마다 그 위: 그 턴의 활동 한 줄 요약(접힘, R33b)
-      const ctx = { last, key: ik, sess: readCurId, ans: String(it.at), mmKeys: [] }; // 단추는 대화의 마지막 항목인 답변에서만 누를 수 있다
+      const ctx = { last, key: ik, sess: readCurId, ans: String(it.at), at: it.at, more: Array.isArray(it.blocks) && it.blocks.length > 1, mmKeys: [] }; // 단추는 대화의 마지막 항목인 답변에서만 누를 수 있다
       for (const b of Array.isArray(it.blocks) ? it.blocks : []) { try { readBlock(box, b, ctx); } catch (x) { /* 이 블록만 건너뛴다 */ } }
       if (it.lost === true) box.append(el('p', 'read-note', T('read.lost')));
       if (it.cut === true) box.append(el('p', 'read-note', T('read.cut')));

@@ -91,10 +91,12 @@
       out.push({ at: Lib.kidAskAt(it.at), n: c.n });
     }
     for (const s of kidAskSent.values()) { const d = el('div', 'read-kidq-done', s.label); d.setAttribute('role', 'status'); out.push({ at: Lib.kidAskAt(s.at), n: d }); }
-    const first = readItems.find((x) => x && Number.isFinite(x.at)); // 불러온 대화보다 앞선 기록 줄은 그리지 않는다(맨 위에 몰린다)
-    for (const x of kidAskLog) if (!items.some((y) => y.id === x.id) && (!first || x.at / 1000 >= first.at)) out.push({ at: Lib.kidAskAt(x.at), n: kidLogEl(x) });
+    for (const x of kidLogShown()) if (!items.some((y) => y.id === x.id)) out.push({ at: Lib.kidAskAt(x.at), n: kidLogEl(x) });
     return out.sort((a, b) => (a.at === b.at ? 0 : a.at - b.at));
   }
+  function kidLogShown() { const first = readItems.find((x) => x && Number.isFinite(x.at)); return kidAskLog.filter((x) => !first || x.at / 1000 >= first.at); } // 불러온 대화보다 앞선 기록 줄은 그리지 않는다(맨 위에 몰린다)
+  // 지금 카드나 기록 줄로 보이는 보고 선택지들: 마루의 답이 같은 질문을 다시 물으면 readSurface 가 그 선택지를 그리지 않는다(R21d)
+  function kidAskDups() { return [...kidAskList.filter((x) => !x.kind && !kidAskSent.has(x.id)), ...kidLogShown().filter((x) => !String(x.id).startsWith('form:'))]; }
   function kidLogEl(x) { // 닫힌 질문의 기록 한 줄(R21c): 까닭 · 제목 · 질문, 답이 있으면 아래에 답
     const d = el('div', 'read-asked'); d.setAttribute('role', 'group'); d.setAttribute('aria-label', T('read.kidq.aria') + ': ' + x.title);
     d.append(el('div', 'read-asked-h', [T('read.kidq.log.' + x.how), x.title, x.q].filter(Boolean).join(' · ')));
