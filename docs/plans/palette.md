@@ -83,7 +83,7 @@
 | 자리 | 규칙 |
 |---|---|
 | 레벨 표시와 성장도 막대 | .lv, .bar-fill |
-| 주 단추 채움(글자 --on-accent) | .btn.primary(모달 확인), .read-send(읽기 입력창 「보내기」), .apv-meta .risk 의 글자 |
+| 주 단추 채움(글자 --on-accent) | .btn.primary(모달 확인), .read-send(읽기 입력창 「보내기」), .read-plc-b(가게 카드의 「네이버 예약 열기」. 앱이 주소를 확인한 때만), .apv-meta .risk 의 글자 |
 | 새 판 알림 단추(머리줄, 새 판이 있을 때만) | .upd-cta(1px --accent 테두리, --accent2 글자·아이콘. 채움 없음) |
 | 작업 중 표시 | .ws .sb.busy, .party-row.working .pd, .sq-dot, .term-bar .accent, 키프레임 breathe |
 | 달력 | .cal-d.today(오늘 테두리), .cal-d .dots i.rec / i.ev(기록 점) |
@@ -102,7 +102,7 @@
 | 안 읽음(얼굴 둘레, 줄 바탕색 틈 2px 밖의 2px --or 고리. 디자인팀 투표 3:0, 2026-12-11) | .ws.unread .dog |
 | 승인 대기 | .read-menu.perm |
 
-예외: 답변 화면의 단추(.read-sb)와 접는 머리줄(.read-surf-fold-h)의 포커스 고리는 에이전트가 만든 화면이라 보라 대신 --soft 를 쓴다.
+예외: 답변 화면의 단추(.read-sb, .read-plc-b)와 접는 머리줄(.read-surf-fold-h)의 포커스 고리는 에이전트가 만든 화면이라 보라 대신 --soft 를 쓴다.
 
 플랜 사용량 막대(.u-fill)는 보라도 주황도 아니다. 보통은 --soft, 경고 수준은 --warn, 위험 수준은 --neg 다. 머리줄의 배터리·디스크 아이콘은 --soft, 사용자 아바타는 --line2 선 + --ink 글자다.
 

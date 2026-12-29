@@ -27,6 +27,10 @@ const {
   readFirstBase, readCanSendForce, readForceBase, readScreenBase, readScreenCtx, readPasteCloseCut,
 } = isNode ? require('./list-send') : globalThis.MaruLibParts;
 
+const {
+  PLACE_NAME_MAX, PLACE_ADDR_MAX, PLACE_TEL_MAX, PLACE_MAX, placeCardLink, placeWhen, placeCat,
+} = isNode ? require('./place') : globalThis.MaruLibParts;
+
 // ---- 마크다운 해석(읽기 화면용). 글 -> 블록 목록. 렌더러는 textContent 로만 그리므로 이스케이프하지 않는다 ----
 const MD_INPUT_MAX = 512 * 1024; // 입력 길이 상한. UTF-16 코드 단위 기준이라 글자 수와 다를 수 있다(넘는 뒷부분은 버린다)
 const MD_BLOCK_MAX = 210000; // 블록 개수 상한. 아래 한도들은 기록 훅이 남기는 답변 한 편(200000자, UTF-16 으로 많아야 400000 단위)이 닿지 않는 값이다: 읽기 화면은 받은 답변을 다 그린다
@@ -442,7 +446,7 @@ function surfFoldLen(parts, k) {
   let j = k + 1; while (j < parts.length && !surfFoldEnd(parts[j])) j++;
   return j - k - 1;
 }
-const SURF_KEYS = new Set(['title', 'sub', 'section', 'check', 'card', 'stat', 'bar', 'kv', 'note', 'warn', 'table', 'choice', 'next', 'line', 'bars', 'range', 'strip', 'project']);
+const SURF_KEYS = new Set(['title', 'sub', 'section', 'check', 'card', 'stat', 'bar', 'kv', 'note', 'warn', 'table', 'choice', 'next', 'line', 'bars', 'range', 'strip', 'project', 'place', 'booked']);
 const SURF_KEY_RE = /^ {0,4}([a-z]+) *:(.*)$/; // 앞 공백 4칸 이하, 콜론 앞 공백을 받는다
 const SURF_OPT_RE = /^[ \t]*[-*][ \t]+(.*)$/;
 const SURF_LSEP_RE = new RegExp('^[\\n\\r\\u2028\\u2029]$'); // 줄 구분 글자 하나
@@ -531,7 +535,7 @@ function surfaceParse(text) {
       if (v) parts.push({ t: 'text', text: v });
     };
     const flush = (to) => { if (lost) { for (let k = from; k < to; k++) if (lines[k].trim()) addText(lines[k]); } lost = false; from = to; };
-    const cnt = { projects: 0, checks: 0, stats: 0, bars: 0, kv: 0, notes: 0, sections: 0, cards: 0, graphs: 0, tables: 0, rangeGroups: 0, stripGroups: 0 }; let haveTitle = false; let haveSub = false; let haveChoice = false;
+    const cnt = { projects: 0, places: 0, checks: 0, stats: 0, bars: 0, kv: 0, notes: 0, sections: 0, cards: 0, graphs: 0, tables: 0, rangeGroups: 0, stripGroups: 0 }; let haveTitle = false; let haveSub = false; let haveChoice = false;
     const group = (kind, item) => { const l = parts[parts.length - 1]; if (l && l.t === kind) l.items.push(item); else parts.push({ t: kind, items: [item] }); };
     let i = 0;
     while (i < lines.length) {
@@ -695,6 +699,22 @@ function surfaceParse(text) {
           parts.push(r.ok ? { t: 'project', name: fit(c[0], SEND_PROJECT_NAME_MAX), msg, link: (c[2] || '').trim(), cmd: r.cmd }
             : { t: 'project', name: fit(c[0], SEND_PROJECT_NAME_MAX), msg: '', link: '', cmd: '', bad: r.reason });
         }
+      } else if (key === 'place') {
+        // place: 가게 이름 | 주소 | 전화 | 업종 | 링크. 링크가 비면 이름으로 지도 검색을 연다. 허용하지 않는 주소면 단추 없이 그린다(R17)
+        const c = surfCells(rest);
+        if (!c[0]) addText(line);
+        else if (cnt.places >= PLACE_MAX) lost = true;
+        else {
+          cnt.places++; extra(c, 5);
+          const name = fit(c[0], PLACE_NAME_MAX); const l = placeCardLink(name, c[4] || '');
+          parts.push({ t: 'place', name, addr: fit(c[1] || '', PLACE_ADDR_MAX), tel: fit(c[2] || '', PLACE_TEL_MAX), cat: placeCat(c[3]), url: l ? l.url : '', kind: l ? l.kind : '' });
+        }
+      } else if (key === 'booked') {
+        // booked: 가게 이름 | 2026-12-31 15:00 | 주소. 캘린더에 넣은 뒤에만 쓴다(R18). 날짜를 못 읽으면 글로 그린다
+        const c = surfCells(rest); const w = placeWhen(c[1] || '');
+        if (!c[0] || !w) addText(line);
+        else if (cnt.places >= PLACE_MAX) lost = true;
+        else { cnt.places++; extra(c, 3); parts.push({ t: 'booked', name: fit(c[0], PLACE_NAME_MAX), date: w.date, time: w.time, addr: fit(c[2] || '', PLACE_ADDR_MAX) }); }
       } else if (key === 'next') {
         const v = full(rest);
         if (!v) { if (rest.trim()) addText(rest); continue; }

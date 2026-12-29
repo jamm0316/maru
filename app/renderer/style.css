@@ -1397,6 +1397,28 @@ html[lang="en"] .read-a>:is(p,ul,ol,blockquote,.read-h){word-break:normal}
 }
 @container (max-width:300px){.read-surf-kv.grid{grid-template-columns:minmax(0,1fr)}}
 @container (max-width:360px){.read-surf-cards{grid-template-columns:minmax(0,1fr)}.read-surf-cards>.read-surf-card:last-child:nth-child(odd){grid-column:auto}}
+/* 가게 카드(surface-block R17~R19): 앞에 업종 그림이나 날짜, 가운데 글, 오른쪽에 단추. 단추는 앱이 네이버 주소를 확인한 때만 그린다 */
+.read-surf.plc-only::after{display:none}
+.read-plc{display:flex;align-items:center;gap:16px;min-width:0;padding:14px 16px;background:var(--surf-box);border:1px solid transparent;border-radius:var(--surf-r)}
+[data-theme="light"] .read-plc{border-color:var(--line2)}
+.read-plc-i{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;width:44px;height:48px;border-radius:8px;background:var(--box2);color:var(--soft)}
+.read-plc-i .read-surf-ic{width:22px;height:22px;stroke-width:1.7}
+.read-plc-m{font-size:12px;line-height:1.3;color:var(--mute)}
+.read-plc-d{font-size:18px;font-weight:700;line-height:1.2;color:var(--ink)}
+.read-plc-x{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:3px;word-break:keep-all;overflow-wrap:anywhere}
+.read-plc-n{font-size:15px;font-weight:700;line-height:1.4;color:var(--ink)}
+.read-plc-w{font-size:14px;line-height:1.5;color:var(--soft)}
+.read-plc-s{font-size:12px;line-height:1.5;color:var(--mute)}
+.read-plc-tel{white-space:nowrap}
+.read-plc-h{font-size:12px;line-height:1.5;color:var(--soft)}
+.read-plc-h[hidden]{display:none}
+.read-plc-ok{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--pos)}
+.read-plc-ok .read-surf-ic{width:14px;height:14px}
+.read-plc-b{flex:none;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
+.read-plc-b .read-surf-ic{width:12px;height:12px}
+.read-plc-b:hover{box-shadow:inset 0 0 0 1px var(--ink)}
+.read-plc-b:focus-visible{outline:2px solid var(--soft);outline-offset:1px}
+@container (max-width:420px){.read-plc{flex-wrap:wrap;gap:12px 14px}.read-plc-x{flex-basis:calc(100% - 58px)}.read-plc-b{height:44px;padding:0 18px}}
 .read-status{flex:none;max-width:100%;font-size:13px;color:var(--mute)}
 .read-input-wrap{flex:none;padding:10px 24px 14px;border-top:1px solid var(--line)}
 .read-input{display:flex;flex-direction:column;align-items:stretch;gap:8px;background:var(--box);border:1px solid var(--line2);border-radius:12px;padding:8px 8px 8px 12px}

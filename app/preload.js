@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('maru', {
   filesReveal: (id, token) => ipcRenderer.invoke('files:reveal', String(id).slice(0, 64), String(token).slice(0, 64)),
   filesPdfAsset: (kind, name) => ipcRenderer.invoke('files:pdf-asset', kind === 'font' ? 'font' : 'cmap', String(name).slice(0, 80)),
   filesPdfLink: (url) => ipcRenderer.invoke('files:pdf-link', String(url).slice(0, 2100)), // PDF 속 링크. main 이 주소를 다시 확인한다
+  placeOpen: (url) => ipcRenderer.invoke('files:place-open', String(url).slice(0, 600)), // 가게 카드 단추. main 이 네이버 주소인지 다시 확인한다
   renameWorkspace: (id, title) => ipcRenderer.invoke('ws:rename', String(id), String(title).slice(0, 400)),
   reorderWorkspace: (id, beforeId) => ipcRenderer.invoke('ws:reorder', String(id), beforeId === null || beforeId === undefined ? null : String(beforeId)),
   onCloseRequest: (cb) => { ipcRenderer.on('ui:close-request', () => cb()); },

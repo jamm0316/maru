@@ -338,6 +338,8 @@
       w.append(o); box.append(w);
     } else if (p.t === 'project') {
       readSurfProject(box, p, last, ctx);
+    } else if (p.t === 'place' || p.t === 'booked') {
+      surfPlace(box, p);
     } else if (p.t === 'section') {
       const h = el('div', 'read-surf-sec'); h.append(el('span', 'read-surf-sec-t', String(p.title))); if (p.desc) h.append(el('span', 'read-surf-sec-d', String(p.desc))); box.append(h); // 머리일 뿐 뒤의 부품을 감싸지 않는다
     } else if (p.t === 'cards') {
@@ -387,7 +389,8 @@
   // @MX:SPEC docs/specs/surface-block.md
   function readSurface(host, b, ctx) {
     const box = el('div', 'read-surf'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', T('read.surf.aria'));
-    { // 출처 표지는 한 번만: 블록 맨 위 왼쪽, 제목 위. 화면 읽기 프로그램에는 상자의 aria-label 이 전한다
+    if (Lib.placeOnly(b)) box.classList.add('plc-only'); // 가게 카드뿐이면 출처 표지와 끝 선이 없다(R19)
+    else { // 출처 표지는 한 번만: 블록 맨 위 왼쪽, 제목 위. 화면 읽기 프로그램에는 상자의 aria-label 이 전한다
       const head = readSurfSrcHead();
       if (typeof b.title === 'string' && b.title) head.append(el('h3', 'read-surf-title', b.title)); box.append(head);
     }

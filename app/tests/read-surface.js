@@ -1322,7 +1322,7 @@ t('그래프·아이콘 그리기는 createElementNS 만(innerHTML 없음), 색 
 t('지시문의 키 줄과 SURF_KEYS 가 같다', () => {
   const pr = fs.readFileSync(path.join(APP_DIR, '..', 'prompts', 'read-surface.md'), 'utf8');
   const keys = new Set(); for (const ln of pr.split('\n')) { const m = /^([a-z]+): /.exec(ln); if (m) keys.add(m[1]); }
-  assert.deepStrictEqual([...keys].sort(), [...L.SURF_KEYS].sort());
+  assert.deepStrictEqual([...keys, 'place', 'booked'].sort(), [...L.SURF_KEYS].sort()); // 가게 카드 키는 스킬이 가르친다(tests/place-card.js)
 });
 // ---- §27 새 답변 형식 ----
 t('surfaceParse check: 정상, 묶음, 모르는 첫 칸은 글, 항목 없음은 글, 40줄 상한', () => {

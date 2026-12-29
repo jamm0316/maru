@@ -62,6 +62,30 @@
       setTimeout(() => { if (!b.isConnected || readPrjAuto.has(k) || readTa.value.trim() !== '') return; readSurfRefresh(); readSurfFill(b, r.cmd); if (readTa.value === r.cmd) { if (readPrjAuto.size > 200) readPrjAuto.clear(); readPrjAuto.add(k); } }, 0); // 실제로 채웠을 때만 표시한다: 그 순간 잠겨 있었으면 다음에 그릴 때 다시 해 본다
     }
   }
+  // @MX:ANCHOR [surf-place] 가게 카드(place)와 예약한 뒤의 카드(booked)를 그린다
+  // @MX:SPEC docs/specs/surface-block.md
+  function surfPlace(box, p) {
+    const PT = (k) => Lib.placeText(lang, k); const c = el('div', 'read-plc'); const tx = el('div', 'read-plc-x');
+    const ic = el('div', 'read-plc-i'); tx.append(el('span', 'read-plc-n', String(p.name)));
+    if (p.t === 'booked') {
+      const w = Lib.placeWhenText(p, lang); if (!w) return;
+      ic.append(el('span', 'read-plc-m', w.mon), el('span', 'read-plc-d', w.day)); tx.append(el('span', 'read-plc-w', w.line));
+      if (p.addr) tx.append(el('span', 'read-plc-s', String(p.addr)));
+      const ok = el('span', 'read-plc-ok'); ok.append(surfSvgIcon(Lib.PLACE_ICON.done), el('span', '', PT('cal'))); c.append(ic, tx, ok); box.append(c); return;
+    }
+    ic.setAttribute('aria-hidden', 'true'); ic.append(surfSvgIcon(Lib.PLACE_ICON[Lib.placeCat(p.cat)]));
+    const s = el('span', 'read-plc-s'); if (p.addr) s.append(el('span', '', String(p.addr))); if (p.addr && p.tel) s.append(' · '); if (p.tel) s.append(el('span', 'read-plc-tel', String(p.tel)));
+    if (p.addr || p.tel) tx.append(s);
+    const l = Lib.placeLink(p.url); const note = el('span', 'read-plc-h', !l ? PT('bad') : l.kind === 'find' ? PT('findHint') : ''); note.setAttribute('role', 'status'); note.hidden = !note.textContent; tx.append(note);
+    c.append(ic, tx);
+    if (l) {
+      const b = el('button', 'read-plc-b'); b.type = 'button'; b.title = PT('out'); b.setAttribute('aria-label', PT(l.kind) + ', ' + PT('out'));
+      b.append(el('span', '', PT(l.kind)), surfSvgIcon(Lib.PLACE_ICON.out));
+      b.addEventListener('click', async () => { let ok = false; try { ok = await window.maru.placeOpen(l.url); } catch (x) { /* 아래에서 알린다 */ } note.textContent = ok ? (l.kind === 'find' ? PT('findHint') : '') : PT('fail'); note.hidden = !note.textContent; });
+      c.append(b);
+    }
+    box.append(c);
+  }
   // ---- 그래프(chart 부품). renderer-read.js 의 readSurfPart 가 그릴 때 부른다(실린 뒤에만 불리므로 순서 문제 없음) ----
   function surfChartTable(p) { // 숫자가 아닌 값이 있어 그래프를 그리지 않을 때: 같은 데이터를 이름·값 두 열의 표로
     const cell = (v) => [{ s: 'text', v: String(v) }];

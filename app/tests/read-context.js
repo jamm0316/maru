@@ -1757,9 +1757,10 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
     '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop', '.wg-ph', '.colpos-ph.hit',
     '.ws .sb.busy', '.ws .ring::before', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.upd-cta',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev', '.apv-meta .risk',
+    '.read-plc-b', // 가게 카드의 단추(surface-block R17): 앱이 네이버 주소를 확인한 때만 그리는 주 단추
     '.lr-count', '.lr-pill.try', '.lr-pill.new' // 설정 「익힌 일」: 새 항목 수·「수습」·「새로 익힘」(승인한 시안)
   ]);
-  const noFocus = ['.read-sb', '.read-surf-fold-h']; // 에이전트가 만든 화면의 포커스 고리는 --soft
+  const noFocus = ['.read-sb', '.read-surf-fold-h', '.read-plc-b']; // 에이전트가 만든 화면의 포커스 고리는 --soft
   const bad = [];
   for (const r of paletteRules(paletteCss())) {
     const usesOr = /var\(--or2?\)/.test(r.body); const usesAcc = /var\(--accent2?\)/.test(r.body) || /var\(--on-accent\)/.test(r.body);
