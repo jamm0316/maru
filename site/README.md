@@ -39,7 +39,7 @@ For a new release build, run `site/set-release.sh <path to dmg> <version>` from 
 
 ## Maru pictures
 
-The logo, favicon, link preview (`og.png`) and the still dogs (`maru-sit.webp`, `maru-hold.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog is `assets/dog3d.js`, built from `app/renderer/mobile/dog3d.js` by `node make-dog.js`. Run it again when the source changes. One canvas moves between the three places it appears, because a page may hold few WebGL contexts.
+The logo, favicon, link preview (`og.png`) and the still dogs (`maru-sit.webp`, `maru-hold.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog is `assets/dog3d.js`, built from `app/renderer/mobile/dog3d.js` by `node make-dog.js`. Run it again when the source changes. One canvas moves between the two places it appears, because a page may hold few WebGL contexts.
 
 ## Copy check
 

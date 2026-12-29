@@ -15,8 +15,9 @@
     'vec3 N=mix(vec3(.020,.020,.040),vec3(.10,.06,.20),1.-u.y);vec3 A=mix(vec3(.50,.30,.94),vec3(.56,.72,.91),a1);A=mix(A,vec3(.79,.50,.62),a2*.7);A+=(ir-.5)*.10;' +
     'N+=A*(.10+.55*a3*a1+.25*pow(ir,3.))*(band*.62+.10)*(1.+g*.7);' +
     'N+=(h(gl_FragCoord.xy+fract(t)*61.)-.5)*.02;gl_FragColor=vec4(N,1);}';
-  function sh(k, s) { var x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(x)); return x; }
-  var P = gl.createProgram(); gl.bindAttribLocation(P, 0, 'a'); gl.attachShader(P, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}')); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, F)); gl.linkProgram(P); gl.useProgram(P);
+  function sh(k, s) { var x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); return x; }
+  var P = gl.createProgram(); gl.bindAttribLocation(P, 0, 'a'); gl.attachShader(P, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}')); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, F)); gl.linkProgram(P);
+  if (!gl.getProgramParameter(P, gl.LINK_STATUS)) { cv.remove(); return; } gl.useProgram(P);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   var U = {}; ['r', 'm', 't'].forEach(function (k) { U[k] = gl.getUniformLocation(P, k); });
   var aim = [.5, .55], at = [.5, .55], last = 0, was = 0, slow = 0, cap = 960;
@@ -26,15 +27,15 @@
     at[0] += (aim[0] - at[0]) * .045; at[1] += (aim[1] - at[1]) * .045;
     gl.uniform2f(U.r, w, h); gl.uniform2f(U.m, at[0], at[1]); gl.uniform1f(U.t, 40 + now / 1000); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  cv.addEventListener('webglcontextlost', function () { cv.remove(); cv = null; }); // the still glow behind it remains
+  cv.addEventListener('webglcontextlost', function () { if (cv) cv.remove(); cv = null; }); // the still glow behind it remains
   function loop(now) {
     if (!cv) return; requestAnimationFrame(loop);
     var gap = now - was; was = now;
     if (now - last < 32 || cv.getBoundingClientRect().bottom < 0) return;
     // A slow computer gets a coarser sky, then a still one.
-    slow = gap > 45 && gap < 400 ? slow + 1 : Math.max(0, slow - 1);
-    if (slow > 30) { slow = 0; if (cap <= 240) { cv = null; return; } cap = cap / 2; }
+    slow = gap > 45 && gap < 2000 ? slow + 1 : Math.max(0, slow - 1);
+    if (slow > 30) { slow = 0; if (cv.width <= 120) { cv = null; return; } cap = cv.width / 2 | 0; }
     last = now; draw(now);
   }
-  if (calm) { draw(0); window.addEventListener('resize', function () { if (cv) draw(0); }); } else requestAnimationFrame(loop);
+  if (calm) { draw(0); if (window.ResizeObserver) new ResizeObserver(function () { if (cv) draw(0); }).observe(cv); } else requestAnimationFrame(loop);
 })();

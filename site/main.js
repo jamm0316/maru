@@ -149,13 +149,13 @@
     g.fillStyle = f; g.fillRect(0, 0, 64, 64); return c;
   }
   var SPRITE = [glow('#fff', 'rgba(178,150,255,'), glow('#FFF6E2', 'rgba(255,205,140,')];
-  // Places on the slope below the summit: two winding paths to the foot of the dog, and hamlets beside them.
+  // Places on the slope below the summit: two winding paths up to it, and hamlets beside them.
   function slope(n, w, h, seed) {
     var r = rng(seed), out = [], k, x, d, spread = Math.min(1, w / 900);
     var towns = []; for (k = 0; k < 11; k++) towns.push([r(), 0.05 + r() * 0.8, 0.02 + r() * 0.06]);
     for (k = 0; k < n; k++) {
       if (k % 3 === 0) {
-        d = Math.pow(r(), 1.05); var side = k % 2 ? 1 : -1; // both paths start at Maru
+        d = Math.pow(r(), 1.05); var side = k % 2 ? 1 : -1; // both paths start at the summit
         x = w / 2 + side * (18 + d * 330 * spread + Math.sin(d * 9 + side) * 60 * d * spread) + (r() - 0.5) * (8 + d * 60);
         d = 0.02 + d * 0.95;
       } else { var c = towns[Math.floor(r() * towns.length)]; x = (c[0] + (r() + r() + r() - 1.5) * c[2] * 2.2 / spread * 0.8) * w; d = clamp(c[1] + (r() - 0.5) * c[2] * 2.4, 0.015, 1); }

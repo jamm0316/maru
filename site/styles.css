@@ -80,7 +80,7 @@ button{font:inherit;color:inherit}
 .live:not(.t4) .r0 .run,.live:not(.t5) .r1 .run,.live:not(.t7) .r2 .run,.live.t4:not(.t5) .s4,.live.t5:not(.t7) :is(.s5,.r1 .wt){opacity:1}
 .live.t6 .go{background:var(--violet);border-color:var(--violet)}
 .noscript{margin:20px auto;max-width:560px}
-.hero-dog{position:absolute;left:0;top:0;width:0;height:0;z-index:2}
+.hero-dog{position:absolute;left:0;top:0;width:0;height:0;z-index:4}
 .dog{position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .hero-dog .dog{position:absolute;width:var(--dog,280px);height:var(--dog,280px);left:calc(var(--dog,280px)/-2);bottom:calc(var(--dog,280px)*-.107)}
 .dog img,.dog canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
