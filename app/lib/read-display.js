@@ -627,6 +627,16 @@ const PDF_FRAME_URLS = new Map([
 function pdfFrameKey(u) { if (typeof u !== 'string') return null; const k = PDF_FRAME_URLS.get(u); return k === undefined ? null : k; }
 const PDF_FRAME_CSP = "default-src 'none'; script-src maru-mm://pdf; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
 const PDF_BYTES_MAX = 50 * 1024 * 1024; // 앱 안에서 그리는 PDF 크기 상한
+// @MX:ANCHOR [pdf-link] PDF 속 링크로 열 주소 확인
+// @MX:SPEC docs/specs/file-preview.md
+// PDF 속 링크로 열 주소: http·https·mailto 만, 아이디·비밀번호가 든 주소와 제어 문자는 거절. 아니면 null
+function pdfLinkUrl(u) {
+  if (typeof u !== 'string' || !u || u.length > 2000 || /[\p{Cc}\p{Cf}\s]/u.test(u)) return null;
+  let x; try { x = new URL(u); } catch { return null; }
+  if (x.username || x.password) return null;
+  if (x.protocol === 'mailto:') return x.pathname ? x.href : null;
+  return (x.protocol === 'https:' || x.protocol === 'http:') && x.hostname ? x.href : null;
+}
 // pdf.js 가 달라는 자원 이름: cmap 은 영문·숫자·-·. 의 이름 + .bcmap 을 붙여 cmaps/ 에서, font 는 standard_fonts/ 의 파일 이름 그대로. 경로 마디·숨김 파일은 받지 않는다
 function pdfAssetName(kind, name) {
   if (typeof name !== 'string' || name.length > 80 || name.includes('/') || name.includes('\\') || name.startsWith('.')) return null;
@@ -1134,7 +1144,7 @@ const api = {
   PAST_MAX_BYTES, PAST_SCAN_MAX, PAST_PEEK_BYTES, pastTitleFromChunk, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge,
   pastRowView, pastAgo, pastSkipRecent, pastNoticeKey, pathInside, parseTranscriptModel, parseAgentFile, isDevAgentName, PARTY_MAX, buildAgentParty,
   MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, MERMAID_COLOR_KEYS,
-  mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, PDF_FRAME_URLS, pdfFrameKey, PDF_FRAME_CSP, PDF_BYTES_MAX, pdfAssetName, OFFICE_QL_EXTS, OFFICE_TU_EXTS, OFFICE_BYTES_MAX, OFFICE_HTML_MAX, OFFICE_TIMEOUT_MS, OFFICE_SHEETS_MAX, qlAttName, htmlUnesc, qlSheetTabs, qlInline, SUB_TYPE_RE, summarizeSubs, validSubFileName,
+  mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, PDF_FRAME_URLS, pdfFrameKey, PDF_FRAME_CSP, PDF_BYTES_MAX, pdfAssetName, pdfLinkUrl, OFFICE_QL_EXTS, OFFICE_TU_EXTS, OFFICE_BYTES_MAX, OFFICE_HTML_MAX, OFFICE_TIMEOUT_MS, OFFICE_SHEETS_MAX, qlAttName, htmlUnesc, qlSheetTabs, qlInline, SUB_TYPE_RE, summarizeSubs, validSubFileName,
   parseSubType, SQUADS_MAX, SQUAD_MEMBERS_MAX, SQUAD_NAME_MAX, SQUAD_DESC_MAX, SQUAD_META_MAX_BYTES, SQUAD_MODELS, squadText, parseSquadMeta, squadView,
   teamChip, matchSubs, squadOpen, claudeLaunchCommand, resolveRoot, parseAgentState, validRecCwd, parseAgentRecord, RC_TAIL_MAX, rcScan, draftStep,
   RC_MARKER_MS, rcMarkerOk, RC_PENDING_MS, rcView, rcCanSend, rcCanSendConfirmed, rcResendVerdict, RC_FAIL_MAX_MS, rcOnFailed, READ_TOUCH_SRCS, readTouchedKey,
