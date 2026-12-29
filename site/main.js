@@ -236,7 +236,7 @@
     return { sec: sec, build: build, draw: draw };
   })();
 
-  /* ---------- the three moments: each picture plays once when it comes into view ---------- */
+  /* ---------- the four moments: each picture plays once when it comes into view ---------- */
   if (window.IntersectionObserver && !calm) {
     var seen = new IntersectionObserver(function (en) { en.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('on'); seen.unobserve(e.target); } }); }, { threshold: 0.55 });
     $$('.pic').forEach(function (p) { p.classList.add('play'); seen.observe(p); });
