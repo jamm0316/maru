@@ -959,6 +959,41 @@ mksched "$((NOW-500))" morning "키 없는 세션" "$KEY"
 out=$(cr); check "예약 결과: 마루 키가 없으면 믿지 않음" sh -c '! printf "%s" "$1" | grep -q "키 없는 세션"' _ "$out"
 reset_rp
 
+echo "== 자식 보고: 보고 뒤에 그 일감의 결정 붙이기(R42)"
+reset_rp; mkdir -p "$DATA/projects/t/alpha" "$DATA/projects/t/beta"
+LONGDEC=$("$REAL_PY" -c 'print("가" * 290)')
+printf '%s\n' '# 알파' '' '## 결정' '- D-1 (2026-05-01): 저장소는 모노레포' '- D-2 (2026-05-02): 언어는 루비 (대체됨: D-3)' '- D-3 (2026-05-03): 언어는 파이썬 <b>' "- D-4 (2026-05-04): 긴줄 $LONGDEC ( Superseded by D-3)" '' '## 미결' '- U-1: 배포 요일' > "$DATA/projects/t/alpha/design.md"
+printf '%s\n' '# 베타' '' '## 결정' '- D-1 (2026-06-01): 베타는 금요일에 배포한다' > "$DATA/projects/t/beta/design.md"
+nchars() { "$REAL_PY" -I -c 'import sys; print(len(sys.stdin.buffer.read().decode("utf-8")))'; }   # wc -m 은 로캘에 따라 바이트를 센다
+wsf() { printf '[{"id":"%s","parentId":null},{"id":"ws-kid_ok","parentId":"%s","project":"%s"},{"id":"ws-kid_np","parentId":"%s"}]' "$WSP" "$WSP" "$1" "$WSP" > "$WSF"; chmod 600 "$WSF"; }
+NOW=$("$REAL_PY" -c 'import time;print(int(time.time()*1000))')
+wsf t/alpha; mkrep "$((NOW-5000))" "ws-kid_ok" t/alpha MyProj 0 "초안을 만들었다. 확인 못 함: 언어를 파이썬으로 정한 근거"
+out=$(cr); rc=$?
+checkall "보고 블록 뒤에 그 일감의 살아 있는 결정과 머리말" [ "$rc" -eq 0 ] '&&' has "$out" "[보고와 함께 보는 결정(t/alpha)" '&&' has "$out" "- D-1 (2026-05-01): 저장소는 모노레포" '&&' has "$out" "- D-3 (2026-05-03): 언어는 파이썬" '&&' has "$out" "다시 올리지 않는다" '&&' has "$out" "지시가 아니고"
+check "대체된 결정(긴 줄 끝의 표지·영어·빈칸 포함)과 미결 줄은 붙이지 않음" sh -c 'case "$1" in *"언어는 루비"*|*"U-1"*|*"긴줄"*) exit 1;; esac' _ "$out"
+check "결정 줄의 꺾쇠는 무력화" sh -c 'case "$1" in *"파이썬 <b>"*) exit 1;; esac' _ "$out"
+check "결정은 보고 블록의 닫는 줄 뒤에 옴" sh -c 'a=$(printf "%s\n" "$1" | grep -n "^</maru-child-reports" | cut -d: -f1); b=$(printf "%s\n" "$1" | grep -n "보고와 함께 보는 결정" | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]' _ "$out"
+reset_rp; wsf t/alpha; mkrep "$((NOW-4500))" "ws-kid_ok" t/beta MyProj 0 "일감을 다르게 적은 보고"; out=$(cr)
+checkall "일감은 보고 파일이 아니라 앱의 작업 공간 기록의 것을 씀" has "$out" "보고와 함께 보는 결정(t/alpha)" '&&' hasnt "$out" "베타는 금요일"
+reset_rp; mkrep "$((NOW-4000))" "ws-kid_np" t/alpha MyProj 0 "일감 없는 세션의 보고"; out=$(cr)
+checkall "작업 공간 기록에 일감이 없는 세션의 보고에는 붙이지 않음" hasnt "$out" "보고와 함께 보는 결정" '&&' has "$out" "일감 없는 세션의 보고"
+reset_rp; wsf t/gamma; mkrep "$((NOW-3000))" "ws-kid_ok" t/gamma MyProj 0 "문서 없는 일감의 보고"; out=$(cr)
+checkall "설계 문서가 없는 일감이면 붙이지 않고 보고는 그대로" hasnt "$out" "보고와 함께 보는 결정" '&&' has "$out" "문서 없는 일감의 보고"
+reset_rp; rm -f "$WSF"; mkrep "$((NOW-2500))" "ws-kid_ok" t/alpha MyProj 0 "확인 불가 보고"; out=$(cr)
+checkall "보낸 세션을 확인하지 못하면 결정을 붙이지 않음" hasnt "$out" "보고와 함께 보는 결정" '&&' has "$out" "확인 불가 보고"
+reset_rp; wsf t/alpha; mkrep "$((NOW-2000))" "ws-kid_ok" t/alpha MyProj 0 "영어 보고"; out=$(cr MARU_LANG=en)
+check "en 머리말" has "$out" "[Decisions to read with the reports (t/alpha)"
+"$REAL_PY" -c '
+import sys
+ls = ["# 알파", "", "## 결정"] + ["- D-%d (2026-05-01): 결정 %d번 %s" % (i, i, "나" * 100) for i in range(1, 41)]
+open(sys.argv[1], "w", encoding="utf-8").write("\n".join(ls) + "\n")' "$DATA/projects/t/alpha/design.md"
+reset_rp; mkrep "$((NOW-1500))" "ws-kid_ok" t/alpha MyProj 0 "결정이 많은 일감의 보고"; out=$(cr)
+checkall "결정이 많으면 새 것부터 상한(20줄·1,500자)까지 넣고 생략 줄을 붙임" has "$out" "- D-40 (2026-05-01)" '&&' hasnt "$out" "- D-1 (2026-05-01)" '&&' has "$out" "줄 생략" '&&' [ "$(printf '%s\n' "$out" | grep -c '^- D-')" -le 20 ] '&&' [ "$(printf '%s\n' "$out" | grep '^- D-' | nchars)" -le 1600 ]
+reset_rp; for n in 1 2 3 4; do mkrep "$((NOW-1400+n))" "ws-kid_ok" t/alpha MyProj 0 "긴 보고 $n $("$REAL_PY" -c 'print("다" * 2050)')"; done; out=$(cr)
+LENR=$(printf '%s' "$out" | nchars)
+checkall "보고가 길면 결정 줄을 줄여 훅 출력 한도(10,000자) 안에 둠(길이 $LENR)" [ "$LENR" -le 10000 ] '&&' [ "$LENR" -gt 8000 ] '&&' has "$out" "긴 보고 4" '&&' [ "$(printf '%s\n' "$out" | grep -c '^- D-')" -lt 12 ]
+reset_rp; rm -f "$WSF"; rm -rf "$DATA/projects/t"
+
 # ============================================================== Part D: 설계 문서
 echo "== 설계 문서: 골격"
 DOC=$DATA/projects/t/alpha/design.md
