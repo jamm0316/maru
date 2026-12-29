@@ -311,8 +311,24 @@ def current(data, mem, tag, env_project):
     return decs, keep, files, mtimes(mem, files)
 
 
+MEM_ID = re.compile(r"^(?:co:[^:]+:)?m:")   # 기억 파일의 검색 id(회사 기억은 앞에 co:<슬러그>:)
+
+
+def forget_memories(data, mem, rs, sh):
+    """「이미 보여 줌」 기록(rs id, sh 내용 열쇠)에서 기억만 뺀다. 결정·일지는 남긴다. 지금 읽히는 기억만 뺀다: 잠시 못 읽은 기억은 id 가 남아 다음 압축 때 다시 본다."""
+    if not any(isinstance(i, str) and MEM_ID.match(i) for i in rs): return rs, sh
+    try:
+        import recall
+        docs = [d for d in recall.candidates(mem, data, None, None, "", datetime.date.today()) if d.get("kind") == "memory"]
+    except Exception:
+        return rs, sh
+    ids, keys = {d["id"] for d in docs}, {ckey(d.get("scope"), d.get("desc", "")) for d in docs}
+    return [i for i in rs if i not in ids], [k for k in sh if k not in keys]
+
+
 def snapshot(data, mem, home, sid, cwd, env_project):
-    """세션 시작·압축 때 기준선을 다시 쓴다. 이 시점까지의 내용은 이미 시작 컨텍스트로 나갔다."""
+    """세션 시작·압축 때 기준선을 다시 쓴다. 이 시점까지의 내용은 이미 시작 컨텍스트로 나갔다.
+    앞서 검색으로 넣은 기억은 압축되며 대화에서 사라졌으므로, 필요한 글이 오면 다시 넣을 수 있게 기록에서 뺀다."""
     if not SID_RE.match(sid or ""): return
     tag = explicit_tag(env_project)
     decs, _keep, _files, mt = current(data, mem, tag, env_project)
@@ -321,6 +337,7 @@ def snapshot(data, mem, home, sid, cwd, env_project):
     if old:
         st["shown"], st["cand"] = old["shown"], old["cand"]
         st["rs"], st["rc"] = (old["rs"], old["rc"]) if isinstance(old.get("rs"), list) and isinstance(old.get("rc"), int) else ([], 0)
+        st["rs"], st["sh"] = forget_memories(data, mem, st["rs"], st["sh"])
     save_state(data, sid, st)
 
 
