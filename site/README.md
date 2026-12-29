@@ -19,10 +19,10 @@ For a new release build, run `site/set-release.sh <path to dmg> <version>` from 
 
 `index.html` holds the structure, `copy.js` every string (Korean and English), `main.js` the scenes.
 
-- Maru is the subject. The story's headings are lines Maru says while it works: "All done." on the first screen, then "I'm on it.", "Quick question.", "I remember.", and "What should I fetch next?" at the end. Claude appears only as a requirement and in the FAQ. The principles behind it are in the team knowledge database in Notion (marketing).
-- The first screen says why, how and what, in that order: you don't have to do it all yourself, Maru finishes what you hand off, and a small line for the Mac and the subscription. The line above the heading says what Maru is, because the heading alone does not.
+- Maru is the subject. The headings are lines Maru says, mostly about finished work: "All done." on the first screen, then "I found the cause and fixed it.", "Your draft is ready." and so on, and "What should I fetch next?" at the end. Claude appears only as a requirement and in the FAQ. The principles behind it are in the team knowledge database in Notion (marketing).
+- The first screen says why, how and what, in that order: you give it several jobs and Maru does them at once, three kinds of work it does, and a small line for the Mac and the subscription. The line above the heading says what Maru is, because the heading alone does not.
 - Maru sits with a scroll in its mouth there: the finished work. `dog.hold` in `main.js` turns the scroll on, and `make-dog.js` adds it to the dog.
-- The three moments (`#how`) each show one picture that plays once when it comes into view (`.play.on`). With reduced motion the picture stands finished.
+- The four moments (`#how`) each answer three questions: what happened (`.when`), what was said (`.b.me`) and what came back (`.res`, `.doc`, `.reps`). A visitor must see the problem and the finished work without knowing Maru. The first one hands over three jobs at once; the other three show what came back from each. Each picture plays once when it comes into view (`.play.on`). With reduced motion the picture stands finished.
 - The shop and the data are made up, and the page says so.
 - What the page may promise: Maru splits up work, asks, remembers and reports back. Never "everything", "always", "only Maru" or a number of hours saved.
 - Do not show Maru being corrected or told the same thing twice. The point of the page is that you don't have to.
