@@ -52,25 +52,41 @@ button{font:inherit;color:inherit}
 .btn-sm{min-height:40px;padding:0 18px;font-size:14px}
 .actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
 
-/* the first screen: one line, and Maru with the work in its mouth */
+/* the first screen: one line, the app window at work, and Maru sitting on it with the finished work */
 .story{position:relative}
-.stage{position:relative;display:flex;flex-direction:column;min-height:max(100svh,680px);overflow:hidden;background:linear-gradient(#06060B 0,#0C0A1E 42%,#2A1B4C 68%,#6B4468 84%,#06060B 84%);isolation:isolate}
+.stage{position:relative;display:flex;flex-direction:column;padding-bottom:64px;overflow:hidden;background:linear-gradient(#06060B 0,#0C0A1E 42%,#2A1B4C 68%,#6B4468 84%,#06060B 84%);isolation:isolate}
 .cv{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .aura{position:absolute;inset:0;background:radial-gradient(58% 46% at 50% 86%,rgba(var(--lt-violet),.34),rgba(var(--lt-violet),.12) 48%,transparent 74%)}
-.hero-copy{position:relative;padding:clamp(88px,12svh,116px) var(--gut) 0;text-align:center;z-index:3}
+.hero-copy{position:relative;padding:clamp(84px,10svh,104px) var(--gut) 0;text-align:center;z-index:3}
 .kick{font-size:clamp(17px,1.5vw,21px);font-weight:600;color:var(--lilac)}
-.hero-copy .h-hero{font-size:clamp(68px,9.4vw,148px);margin-top:6px}
+.hero-copy .h-hero{font-size:clamp(60px,6.6vw,100px);margin-top:6px}
 .hero-copy .lede{margin-top:14px}.hero-copy .lede>span:first-child{color:var(--ink);font-weight:600;font-size:clamp(21px,1.9vw,27px);line-height:1.4;margin-bottom:4px}
-.hero-copy .actions{margin-top:24px}
+.hero-copy .lede>span:last-child{max-width:660px;margin:0 auto;white-space:pre-line;text-wrap:balance}
+.hero-copy .actions{margin-top:20px}
 .hero-copy .req{margin-top:12px;color:var(--text2)}
+.win{position:relative;z-index:3;width:min(860px,calc(100% - var(--gut)*2));margin:clamp(40px,6svh,64px) auto 0;border-radius:16px;border:1px solid var(--line2);background:rgba(18,16,28,.78);backdrop-filter:blur(24px) saturate(1.3);-webkit-backdrop-filter:blur(24px) saturate(1.3);box-shadow:0 40px 100px rgba(0,0,0,.5);overflow:hidden}
+.win-bar{position:relative;display:flex;gap:8px;align-items:center;height:42px;padding:0 16px;border-bottom:1px solid var(--line)}
+.win-bar i{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.2)}
+.win-bar span{position:absolute;left:0;right:0;text-align:center;font-size:14px;color:var(--text2)}
+.win-in{display:flex;flex-direction:column;gap:12px;padding:20px 24px 24px}
+.win .reps li{background:rgba(255,255,255,.04);padding:.6em .9em}.win .ma{background:#2A2638}
+.win-say{display:grid;align-items:start}.win-say>*{grid-area:1/1;justify-self:start}
+.win .ask{padding:.7em 1em;min-width:0}.win .ask .fake{margin-top:.5em}
+@media(min-width:861px){.win .ask{display:grid;grid-template-columns:auto auto auto;align-items:center;column-gap:10px}.win .ask small{grid-area:1/1}.win .ask p{grid-area:2/1;margin-right:28px}.win .ask .fake{grid-area:1/3/3;margin:0}.win .ask .go{grid-area:1/2/3}}
+.win-note{position:relative;z-index:3;text-align:center;font-size:13px;color:var(--text2);margin-top:14px}
+/* The window stands finished. main.js adds .live, then .t1 to .t7: asked, answered, at work, report done, question, picked, all done. */
+.win :is(.st>*,.s1,.s2,.s3,.s4,.s5,.s7){transition:opacity .4s}
+.win :is(.run,.wt,.s4,.s5),.live:not(.t1) .s1,.live:not(.t2) .s2,.live:not(.t3) .s3,.live:not(.t4) .r0 .ok,.live:not(.t7) :is(.r1 .ok,.r2 .ok,.s7){opacity:0}
+.live:not(.t4) .r0 .run,.live:not(.t5) .r1 .run,.live:not(.t7) .r2 .run,.live.t4:not(.t5) .s4,.live.t5:not(.t7) :is(.s5,.r1 .wt){opacity:1}
+.live.t6 .go{background:var(--violet);border-color:var(--violet)}
 .noscript{margin:20px auto;max-width:560px}
-.hero-dog{position:absolute;left:0;top:0;width:0;height:0;z-index:2}
+.hero-dog{position:absolute;left:0;top:0;width:0;height:0;z-index:4}
 .dog{position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .hero-dog .dog{position:absolute;width:var(--dog,280px);height:var(--dog,280px);left:calc(var(--dog,280px)/-2);bottom:calc(var(--dog,280px)*-.107)}
 .dog img,.dog canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .dog-sh{position:absolute;left:20%;right:20%;bottom:7.5%;height:7%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.75),transparent)}
 @keyframes up{from{opacity:0;transform:translateY(10px)}}
-/* four moments: what happened, a line from Maru, and what came back */
+/* three moments: what happened, a line from Maru, and what came back */
 .how{padding-top:clamp(40px,6vw,88px)}
 .how-h{text-align:center}
 .moment{display:grid;grid-template-columns:1fr 460px;gap:clamp(40px,7vw,96px);align-items:center;padding:clamp(56px,8vw,104px) 0}
@@ -81,12 +97,9 @@ button{font:inherit;color:inherit}
 .pic{display:flex;flex-direction:column;gap:14px;font-size:17px}
 .note{text-align:center}
 .st{margin-left:auto;display:grid;justify-items:end;font-size:.88em}.st>*{grid-area:1/1}
-.fin .run{opacity:0}
 /* .play is set by main.js; without it every picture stands finished */
 .play:not(.on)>*{opacity:0}
 .play.on>*{animation:up .45s both}.play.on>*:nth-child(2){animation-delay:.55s}.play.on>*:nth-child(3){animation-delay:1.3s}
-.play.on .fin .run{animation:out .3s 2.4s both}.play.on .fin .ok{animation:up .4s 2.5s both}
-@keyframes out{from{opacity:1}}
 /* parts of the pictures */
 .wide{width:min(1040px,calc(100% - var(--gut)*2));margin:0 auto}
 .face{width:2.1em;height:2.1em;border-radius:28%;display:block;flex:none}
@@ -117,7 +130,7 @@ button{font:inherit;color:inherit}
 .memo{margin-top:.6em;padding:.6em .8em;border-radius:.7em;background:rgba(0,0,0,.24);font-size:.86em}.memo small{display:block;font-weight:600;margin-bottom:.15em}
 .kept{display:flex;flex-wrap:wrap;align-items:center;gap:.45em;font-size:.88em}.kept small{color:var(--muted);font-size:1em;margin-right:.3em}
 .kept span{padding:.28em .8em;border-radius:2em;border:1px solid rgba(196,181,253,.4);color:var(--lilac)}
-.wait{color:var(--attn)}
+.wt{color:var(--attn)}
 
 /* ordinary sections */
 .sec{position:relative;padding:clamp(88px,11vw,148px) 0 0}
@@ -158,10 +171,10 @@ button{font:inherit;color:inherit}
 @media(max-width:860px){.moment{grid-template-columns:minmax(0,1fr);gap:32px;padding:56px 0}.moment .lede{margin-top:12px}.pic{font-size:16px}}
 @media(max-width:860px) and (min-height:501px){
   .nav{height:60px}.nav-gh{display:none}
-  .stage{min-height:max(100svh,640px)}
+  .win{margin-top:206px}.win-in{padding:16px}.hero-copy .lede>span:last-child{white-space:normal}
   .hero-copy{padding-top:clamp(84px,13svh,120px)}.hero-copy .lede{margin-top:12px}.hero-copy .actions{margin-top:18px}.hero-copy .req{margin-top:8px;font-size:13px}
   .stage .btn-w{width:100%;max-width:350px}
-  .hero-copy .h-hero{font-size:clamp(60px,19vw,112px)}
+  .hero-copy .h-hero{font-size:clamp(56px,17vw,96px)}
   .b{max-width:92%}
   .end{min-height:600px}.end-copy{top:84px}.end-copy .h-hero{font-size:clamp(28px,8.6vw,56px)}.end-copy .actions{margin-top:20px}.end-copy .req{margin-top:10px;font-size:13px}
   .steps li{grid-template-columns:48px 1fr;font-size:17px}.steps li::before{font-size:32px}
@@ -171,7 +184,7 @@ button{font:inherit;color:inherit}
 }
 @media(max-width:400px){.brand span{display:none}}
 @media(max-height:780px) and (min-width:861px){
-  .hero-copy .h-hero{font-size:clamp(60px,7.4vw,104px)}.hero-copy{padding-top:80px}.hero-copy .lede{margin-top:10px}.hero-copy .actions{margin-top:14px}.hero-copy .req{margin-top:8px}.stage .btn-w{min-height:48px}
+  .hero-copy .h-hero{font-size:clamp(56px,5.6vw,84px)}.hero-copy{padding-top:80px}.hero-copy .lede{margin-top:10px}.hero-copy .actions{margin-top:14px}.hero-copy .req{margin-top:8px}.stage .btn-w{min-height:48px}
 }
 
 /* reduced motion: nothing plays or slides. Every picture stands finished. */
@@ -179,4 +192,4 @@ button{font:inherit;color:inherit}
 .calm *,.calm *::before,.calm *::after{animation:none!important;transition:none!important}
 
 /* without scripts the words of the page are in <noscript> */
-html:not(.js) :is(.nav,.sec,.how,.end,.hero-dog,.hero-copy .actions){display:none}
+html:not(.js) :is(.nav,.win,.win-note,.sec,.how,.end,.hero-dog,.hero-copy .actions){display:none}
