@@ -6,7 +6,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+- On the Mac, PDFs in the file preview now behave like documents: select and copy text, and click links.
+
 ### Fixed
+- PDFs in the file preview stay sharp when you widen the panel or use the bigger view. Before, the page was stretched and looked blurry.
 - A sub-session's question no longer shows twice on the Mac, once as its card and once at the end of Maru's reply. You see the card only.
 - On the Mac, a message you send now always goes through. Before, if the session started a tool at that moment, the message stayed in the session and Maru asked you to press Enter there. Maru now waits and sends it once, also after a permission question or when you switch chats.
 - Maru now looks up memories for the first message after a break. Before, it fell back to plain word search when it had been idle for 15 minutes.

@@ -26,7 +26,7 @@ For a new release build, run `site/set-release.sh <path to dmg> <version>` from 
 - The shop and the data are made up, and the page says so.
 - What the page may promise: Maru splits up work, asks, remembers and reports back. Never "everything", "always", "only Maru" or a number of hours saved.
 - Do not show Maru being corrected or told the same thing twice. The point of the page is that you don't have to.
-- The page never asks for a terminal, as in the app. The one-line install lives in the repository README.
+- The download button is the way in, and nothing on the page needs a terminal. Under it, one small line for developers links to the one-line install in the repository README, with a note that it skips macOS's download check. Do not put the command itself on the page. The line is hidden on a phone.
 - On a phone the download buttons send the page's address to the visitor's Mac, because a phone cannot open the dmg.
 - App pictures are HTML, not screenshots, so both languages stay sharp.
 - The violet, navy, blue and rose light belongs to the sky only. Orange (`--attn`) means "waiting for you" and nothing else.

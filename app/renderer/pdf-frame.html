@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- @MX:NOTE PDF 를 그리는 격리 프레임의 문서(pdf.js, 스크립트·평가 없음, 바깥 연결 없음) -->
 <!-- @MX:SPEC docs/specs/app-shell.md -->
-<!-- 배색 규칙의 예외: 격리 문서라 앱의 :root 변수를 받을 수 없어 색을 직접 적는다(쪽 바탕 흰색, 안내 글 --mute 와 같은 값, 짚은 자리 표지는 흰 쪽 위에서 보이는 짙은 회색) -->
+<!-- 배색 규칙의 예외: 격리 문서라 앱의 :root 변수를 받을 수 없어 색을 직접 적는다(쪽 바탕 흰색, 안내 글 --mute 와 같은 값, 짚은 자리 표지는 흰 쪽 위에서 보이는 짙은 회색, 고른 글자와 링크는 흰 쪽 위의 옅은 파랑) -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -13,7 +13,22 @@ html,body{margin:0;padding:0;background:transparent}
 body{font:12px/1.5 -apple-system,system-ui,sans-serif;color:#9a9a9a}
 #pages{display:flex;flex-direction:column;align-items:safe center;gap:12px;padding:4px 0 16px;min-width:min-content}
 body.pinning .pg{cursor:crosshair}
-.pin{position:absolute;z-index:2;width:22px;height:22px;margin:-22px 0 0 -2px;border-radius:11px 11px 11px 2px;background:#1d1d22;color:#fff;font:600 11px/22px -apple-system,system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.45);pointer-events:none}
+body.pinning .textLayer,body.pinning .lk{pointer-events:none}
+.textLayer{position:absolute;z-index:0;inset:0;overflow:clip;line-height:1;text-align:initial;-webkit-text-size-adjust:none;text-size-adjust:none;transform-origin:0 0;--scale-round-x:1px;--scale-round-y:1px;--min-font-size:1;--text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size));--min-font-size-inv:calc(1 / var(--min-font-size))}
+.textLayer[data-main-rotation="90"]{transform:rotate(90deg) translateY(-100%)}
+.textLayer[data-main-rotation="180"]{transform:rotate(180deg) translate(-100%,-100%)}
+.textLayer[data-main-rotation="270"]{transform:rotate(270deg) translateX(-100%)}
+.textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0}
+.textLayer>:not(.markedContent),.textLayer .markedContent span:not(.markedContent){z-index:1;--font-height:0;--scale-x:1;--rotate:0deg;font-size:calc(var(--text-scale-factor) * var(--font-height));transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))}
+.textLayer .markedContent{display:contents}
+.textLayer ::selection{background:rgba(0,90,255,.25)}
+.textLayer br::selection{background:transparent}
+.textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:0;cursor:default;user-select:none}
+.textLayer.selecting .endOfContent{top:0}
+.lk{position:absolute;z-index:2;cursor:pointer;border-radius:2px}
+.lk:hover{background:rgba(0,90,255,.1)}
+.lk:focus-visible{outline:2px solid #2f6fed}
+.pin{position:absolute;z-index:3;width:22px;height:22px;margin:-22px 0 0 -2px;border-radius:11px 11px 11px 2px;background:#1d1d22;color:#fff;font:600 11px/22px -apple-system,system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.45);pointer-events:none}
 .pin.sent{opacity:.55}
 .pg{position:relative;flex:none;width:100%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .pg canvas{display:block;width:100%;height:100%}
