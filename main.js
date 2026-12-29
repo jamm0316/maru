@@ -36,6 +36,7 @@
   // A phone cannot open the dmg. There the download buttons send this page's address to the visitor's Mac instead.
   var hand = /iPhone|iPad|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
   if (hand) $$('[data-link="download"] span').forEach(function (e) { e.setAttribute('data-i18n', 'send.link'); });
+  if (hand) $('[data-terminal]').hidden = true; // no Terminal on a phone
   // 버전 표시: copy.js 의 다운로드 파일 이름(Maru-<버전>-arm64.dmg)에서 읽는다. 릴리스 때 그 이름만 바꾸면 따라 바뀐다
   $$('[data-version]').forEach(function (el) {
     var m = /Maru-(\d+\.\d+\.\d+)-/.exec(LINKS.download || '');
