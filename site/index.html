@@ -16,7 +16,7 @@
 <link rel="icon" href="assets/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/pretendard.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=24">
+<link rel="stylesheet" href="styles.css?v=25">
 <script>document.documentElement.classList.add('js');if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('calm');</script>
 </head>
 <body>
@@ -43,8 +43,9 @@
 <!-- The headings of this story are things Maru says while working: done, on it, one question, I remember, what next. -->
 <section class="story" id="top">
   <div class="stage">
-    <canvas class="cv" id="sky"></canvas>
     <div class="aura"></div>
+    <canvas class="cv" id="pearl"></canvas>
+    <canvas class="cv" id="sky"></canvas>
     <canvas class="cv hill" id="hill3"></canvas>
     <canvas class="cv hill" id="hill2"></canvas>
     <canvas class="cv hill" id="hill1"></canvas>
@@ -61,23 +62,22 @@
       <p class="req" data-i18n="hero.req"></p>
       <noscript><div class="noscript"><p><strong>All done.</strong></p><p>Give me several jobs. I'll handle them all at once. Maru fixes bugs, drafts reports and writes newsletters on your Mac, and shows you the result.</p><p>macOS 15 or later · Apple Silicon · Claude Code · a Claude subscription</p><p><a href="https://github.com/jamm0316/maru/releases">Download Maru for Mac</a> · <a href="https://github.com/jamm0316/maru">GitHub</a></p></div></noscript>
     </div>
+    <div class="win" role="img" data-i18n-attr="aria-label:win.alt">
+      <div class="win-bar"><i></i><i></i><i></i><span data-i18n="win.t"></span></div>
+      <div class="win-in">
+        <p class="b me s1" data-i18n="win.q"></p>
+        <p class="b ma s2" data-i18n="win.a"></p>
+        <ul class="reps s3"><li class="r0"><img class="face" src="assets/face-corgi.webp" alt="" width="96" height="96"><b data-i18n="w.p3"></b><span class="st"><span class="run"><i></i><span data-i18n="w.run"></span></span><span class="wt" data-i18n="p.wait"></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></span></li><li class="r1"><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><b data-i18n="w.p1"></b><span class="st"><span class="run"><i></i><span data-i18n="w.run"></span></span><span class="wt" data-i18n="p.wait"></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></span></li><li class="r2"><img class="face" src="assets/face-beagle.webp" alt="" width="96" height="96"><b data-i18n="w.p2"></b><span class="st"><span class="run"><i></i><span data-i18n="w.run"></span></span><span class="wt" data-i18n="p.wait"></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></span></li></ul>
+        <div class="win-say"><p class="b ma s4" data-i18n="win.r"></p><div class="ask s5"><small data-i18n="p.wait"></small><p data-i18n="m1.ask"></p><span class="fake go" data-i18n="m1.1"></span><span class="fake" data-i18n="m1.2"></span></div><p class="b ma s7" data-i18n="win.d"></p></div>
+      </div>
+    </div>
+    <p class="win-note" data-i18n="how.note"></p>
   </div>
 </section>
 
-<!-- One small shop, four moments: what happened, what was said, what came back. main.js adds .on when a moment comes into view and its picture plays once. -->
+<!-- One small shop, three moments: what happened, what was said, what came back. main.js adds .on when a moment comes into view and its picture plays once. -->
 <section class="how" id="how">
   <h2 class="wide h2 how-h" data-i18n="how.h"></h2>
-  <div class="wide moment">
-    <div><p class="when" data-i18n="m4.w"></p><h2 class="h2" data-i18n="m4.h"></h2><p class="lede" data-i18n="m4.b"></p></div>
-    <div class="pic" role="img" data-i18n-attr="aria-label:m4.alt">
-      <p class="b me" data-i18n="m4.q"></p>
-      <ul class="reps">
-        <li class="fin"><img class="face" src="assets/face-corgi.webp" alt="" width="96" height="96"><b data-i18n="w.p3"></b><span class="st"><span class="run"><i></i><span data-i18n="w.run"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></span></li>
-        <li><img class="face" src="assets/face-beagle.webp" alt="" width="96" height="96"><b data-i18n="w.p2"></b><span class="st"><span class="run"><i></i><span data-i18n="w.run"></span></span></span></li>
-        <li><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><b data-i18n="w.p1"></b><span class="st wait" data-i18n="p.wait"></span></li>
-      </ul>
-    </div>
-  </div>
   <div class="wide moment">
     <div><p class="when" data-i18n="m1.w"></p><h2 class="h2" data-i18n="m1.h"></h2><p class="lede" data-i18n="m1.b"></p></div>
     <div class="pic" role="img" data-i18n-attr="aria-label:m1.alt">
@@ -195,8 +195,9 @@
   <ol><li data-i18n="s6.dmg.1"></li><li data-i18n="s6.dmg.2"></li><li data-i18n="s6.dmg.3"></li><li data-i18n="s6.dmg.4"></li></ol>
 </aside>
 
-<script src="copy.js?v=23"></script>
+<script src="copy.js?v=24"></script>
 <script src="assets/dog3d.js?v=17"></script>
-<script src="main.js?v=21"></script>
+<script src="pearl.js?v=1"></script>
+<script src="main.js?v=22"></script>
 </body>
 </html>

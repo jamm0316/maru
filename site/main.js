@@ -149,13 +149,13 @@
     g.fillStyle = f; g.fillRect(0, 0, 64, 64); return c;
   }
   var SPRITE = [glow('#fff', 'rgba(178,150,255,'), glow('#FFF6E2', 'rgba(255,205,140,')];
-  // Places on the slope below the summit: two winding paths to the foot of the dog, and hamlets beside them.
+  // Places on the slope below the summit: two winding paths up to it, and hamlets beside them.
   function slope(n, w, h, seed) {
     var r = rng(seed), out = [], k, x, d, spread = Math.min(1, w / 900);
     var towns = []; for (k = 0; k < 11; k++) towns.push([r(), 0.05 + r() * 0.8, 0.02 + r() * 0.06]);
     for (k = 0; k < n; k++) {
       if (k % 3 === 0) {
-        d = Math.pow(r(), 1.05); var side = k % 2 ? 1 : -1; // both paths start at Maru
+        d = Math.pow(r(), 1.05); var side = k % 2 ? 1 : -1; // both paths start at the summit
         x = w / 2 + side * (18 + d * 330 * spread + Math.sin(d * 9 + side) * 60 * d * spread) + (r() - 0.5) * (8 + d * 60);
         d = 0.02 + d * 0.95;
       } else { var c = towns[Math.floor(r() * towns.length)]; x = (c[0] + (r() + r() + r() - 1.5) * c[2] * 2.2 / spread * 0.8) * w; d = clamp(c[1] + (r() - 0.5) * c[2] * 2.4, 0.015, 1); }
@@ -210,17 +210,16 @@
     };
   })();
 
-  /* ---------- the first screen: Maru back on the ridge with the work ---------- */
+  /* ---------- the first screen: Maru sitting on the app window with the work ---------- */
   var Story = (function () {
-    var sec = $('.story'), hills = [0, 1, 2, 3].map(function (i) { return $('#hill' + i); }), sky = $('#sky'), lay = $('#lights'), copy = $('.hero-copy'), pet = $('.stage .hero-dog');
+    var sec = $('.story'), hills = [0, 1, 2, 3].map(function (i) { return $('#hill' + i); }), sky = $('#sky'), lay = $('#lights'), win = $('.win'), pet = $('.stage .hero-dog');
     var W = 0, H = 0, peak = 0, G = null, L = [];
     function build() {
       var small = phone(), r = rng(7), k, i;
       W = root.clientWidth; H = sec.clientHeight;
-      peak = H * (small ? 0.93 : H < 780 ? 0.90 : 0.86);
-      // Maru sits on the summit, as large as the free height allows.
-      var x = W / 2, foot = peak + ridge(x, W);
-      var top = copy.offsetTop + copy.offsetHeight, size = clamp((foot - top - 34) / 0.8, 110, small ? 300 : 360);
+      peak = H * (small ? 0.86 : 0.80);
+      // Maru sits on the app window, at its right corner beside the words. On a phone, in the middle.
+      var size = small ? 210 : clamp(window.innerHeight * 0.2, 90, 190), x = small ? W / 2 : win.offsetLeft + win.offsetWidth - size * 0.5, foot = win.offsetTop - 5;
       pet.style.setProperty('--dog', size + 'px'); pet.style.transform = 'translate(' + x + 'px,' + (foot + 3) + 'px)';
       stars(fit(sky, W, H, 2), W, H, small ? 90 : 220, 0.78);
       for (i = 0; i < 4; i++) { var g = fit(hills[i], W, H, 1.5); if (i) farHill(g, W, H, FAR[i]); else frontHill(g, W, H, peak); }
@@ -237,7 +236,16 @@
     return { sec: sec, build: build, draw: draw };
   })();
 
-  /* ---------- the four moments: each picture plays once when it comes into view ---------- */
+  /* ---------- the app window: three jobs asked for at once. Plays once, then stays finished ---------- */
+  var win = $('.win');
+  function play() { [500, 1300, 2000, 4000, 6300, 8600, 9900].forEach(function (ms, i) { setTimeout(function () { win.classList.add('t' + (i + 1)); }, ms); }); }
+  if (window.IntersectionObserver && !calm) {
+    win.classList.add('live');
+    var once = new IntersectionObserver(function (en) { if (en.some(function (e) { return e.isIntersecting; })) { once.disconnect(); play(); } }, { threshold: 0.2 });
+    once.observe(win);
+  }
+
+  /* ---------- the three moments: each picture plays once when it comes into view ---------- */
   if (window.IntersectionObserver && !calm) {
     var seen = new IntersectionObserver(function (en) { en.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('on'); seen.unobserve(e.target); } }); }, { threshold: 0.55 });
     $$('.pic').forEach(function (p) { p.classList.add('play'); seen.observe(p); });
