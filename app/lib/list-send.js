@@ -1626,6 +1626,14 @@ function sendRetryMs(reason, tries, elapsedMs) {
   if (reason === 'force-cleared') return tries === 0 ? 500 : 0; // 이미 Ctrl+C 를 한 번 썼다: 사용자가 치는 글을 거듭 지우지 않게 한 번만 다시 한다
   return READ_RETRY_WHY.has(reason) && elapsedMs < READ_RETRY_MS ? Math.min(2000, 200 * 2 ** Math.min(tries, 4)) : 0;
 }
+// 잠들어 있던 대화가 켜지는 중인가(순수, mobile R34). 앱을 바꾸거나 다시 켠 뒤 처음 여는 대화는 폰이 고른 때에야 Claude 를 띄우므로 몇 초 동안 보내기가 거절된다.
+// 아무것도 쓰지 않은 거절만 본다. 끝난 세션(exited)과 폴더가 없는 대화(unavailable)는 스스로 켜지지 않으므로 아니다. s = { hasTerm, exited, unavailable, startedAt(ms), now }
+const SEND_WAKING_MS = 60000;
+const SEND_WAKING_WHY = new Set(['nosession', 'slash-nosession', 'img-nosession', 'notclaude', 'first', 'first-screen', 'force-screen', 'slash-screen', 'img-screen']);
+function sendWaking(reason, s) {
+  if (!SEND_WAKING_WHY.has(reason) || !s || s.exited === true || s.unavailable === true) return false;
+  return s.hasTerm !== true || (s.startedAt > 0 && s.now >= s.startedAt && s.now - s.startedAt < SEND_WAKING_MS);
+}
 // 작업 중 길로 보내기에는 위험한 글: 아주 짧거나 숫자·y·n 뿐이면 선택 창의 단축키로 읽힐 수 있다
 function busyTextRisky(text) { const t = typeof text === 'string' ? text.trim() : ''; return t.length <= 3 || /^[\s0-9yYnN.]+$/.test(t); }
 // 대기열에 넣은 뒤 지금 보내기 키를 쓸지 가리는 판단(순수). s = { elapsedMs, boxOk(promptBoxCheck(snap) 결과), keyShown(queueKeyShown), ctx, sameWs, sameTerm, ptyInN, queuedInN }
@@ -1833,7 +1841,7 @@ const api = {
   askRemainingSec, askView, askBuildAnswer, askAnswerJson, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, talkCompactAt, tellAfterCompact, READ_TALK_SLACK_MS,
   readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPathMode, tellPathDraft, kidLogClean, kidLogAdd, kidLogView, kidAskGone, kidAskTold, kidAskSame, KID_ASK_TTL_MS, tellClosesAsk, tellFromUser, TELL_TYPING_MS, tellPath, wakePath,
   PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, promptBoxCheck, promptGhost, promptBoxImages, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, firstSendVerdict,
-  READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky, READ_FINISH_INLINE_MS, READ_FINISH_PHONE_MS, READ_FINISH_MAX_MS, finishSendVerdict, READ_RETRY_MS, sendRetryMs,
+  READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky, READ_FINISH_INLINE_MS, READ_FINISH_PHONE_MS, READ_FINISH_MAX_MS, finishSendVerdict, READ_RETRY_MS, sendRetryMs, sendWaking,
   queueKeyShown, nowSendVerdict, queuedNowVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,
   stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText,
   READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,

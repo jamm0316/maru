@@ -19,9 +19,10 @@ async function run(kind) {
   const w = { id: 'w-' + kind, space: 'me', isRoot: true, cwd: home, sessionId: sid, claudeProc: 'claude', bracketed: true, claudeUp: false, ptyStartAt: now - 300000, ptyInAt: now - 61000, ptyInN: 5, lastOutputAt: now - 30000, escAt: 0, draft: false, term: null };
   w.term = { process: 'claude', write(d) { wrote.push(d); if (d === '\r') { boxText = ''; return; } if (d.startsWith('\x1b[200~')) boxText += d.slice(6, d.indexOf('\x1b[201~')); else if (d === '\x03') boxText = ''; setTimeout(() => { w.lastOutputAt = Date.now(); }, 20); } };
   ST.wss.set(w.id, w); ST.S.activeId = w.id;
+  if (kind === 'asleep') w.term = null; if (kind === 'ended') { w.term = null; w.exited = true; } // 폰이 막 고른, 아직 켜지지 않은 대화와 끝난 세션(mobile R34)
   TUI.snapshot = async () => { const lines = [kind === 'working' || (kind === 'revive' && boxText) ? '✻ Working… (30s · esc to interrupt)' : '앞의 답', RULE, '❯ ' + boxText, RULE, '  ? for shortcuts']; return { lines, plain: lines.slice(), cursorX: 2 + boxText.length, cursorY: 2, rows: 24, cols: 80 }; };
   OPEN.termProc = () => 'claude'; SYS.wsFrom = () => w;
-  const before = ST.wsState(w); const r = await handlers.get('read:send')({}, { id: w.id, text: kind === 'slash' ? '/clear' : '안녕하세요' });
+  const before = ST.wsState(w); const r = await handlers.get('read:send')(kind === 'asleep' || kind === 'ended' ? { mobile: true } : {}, { id: w.id, text: kind === 'slash' ? '/clear' : '안녕하세요' });
   return [kind, before, r.ok === true ? 'sent' : r.reason, wrote.filter((x) => x === '\r').length];
 }
-(async () => { const out = []; for (const k of ['stopped', 'clear', 'filled', 'slash', 'waiting', 'working', 'revive']) out.push(await run(k)); process.stdout.write('RESULT ' + JSON.stringify(out) + '\n'); process.exit(0); })().catch((e) => { process.stdout.write('ERR ' + e.stack + '\n'); process.exit(1); });
+(async () => { const out = []; for (const k of ['stopped', 'clear', 'filled', 'slash', 'waiting', 'working', 'revive', 'asleep', 'ended']) out.push(await run(k)); process.stdout.write('RESULT ' + JSON.stringify(out) + '\n'); process.exit(0); })().catch((e) => { process.stdout.write('ERR ' + e.stack + '\n'); process.exit(1); });

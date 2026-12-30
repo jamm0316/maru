@@ -806,15 +806,21 @@ ipcMain.handle('read:send', async (e, arg) => {
   let r = null;
   try {
     const t0 = Date.now(); if (w) { w.sendPhone = !!(e && e.mobile); w.sendGo = w.id === S.activeId; } // sendGo: 누른 때 보고 있던 작업 공간이면, 다시 하는 사이 다른 곳을 봐도 이어 보낸다
+    let cleared = false; // 이미 Ctrl+C 를 한 번 썼으면 폰이 다시 부르게 하지 않는다(치던 글을 거듭 지우지 않게)
     for (let i = 0; ; i++) { // 아무것도 쓰지 않은 거절 가운데 곧 풀릴 것은 사용자에게 돌려주지 않고 스스로 다시 한다(R56)
       r = await readSendAny(e, arg); if (!w || r.ok === true) return r;
-      const ms = L.sendRetryMs(r.reason, i, Date.now() - t0); if (!ms || !w.term) return r;
+      if (r.reason === 'force-cleared') cleared = true;
+      const ms = L.sendRetryMs(r.reason, i, Date.now() - t0); if (!ms || !w.term) {
+        if (e && e.mobile && !cleared && L.sendWaking(r.reason, { hasTerm: !!w.term, exited: w.exited === true, unavailable: w.unavailable === true, startedAt: w.startedAt, now: Date.now() })) r = { ok: false, reason: 'waking', was: r.reason }; // 폰은 켜질 때까지 다시 보낸다(mobile R34)
+        return r;
+      }
       await sleepMs(ms);
     }
   } finally {
     if (w) w.sendGo = false;
     if (w && !(r && r.ok === true)) { ASK.phoneMark(w, was); w.staleRecAt = 0; } // 못 보냈으면 옛 기록의 판정도 되돌린다
-    if (w && !(r && (r.ok === true || r.reason === 'rate' || r.reason === 'settling'))) screenFailLog((r && r.reason) || 'error', e && e.mobile ? 'phone' : 'mac', null, w.space); // 못 보낸 까닭을 남긴다(글은 적지 않는다)
+    const wakeAgain = !!w && !!r && r.reason === 'waking' && Date.now() - (w.wakeLogAt || 0) < 60000; if (w && r && r.reason === 'waking' && !wakeAgain) w.wakeLogAt = Date.now(); // 켜지는 동안 되풀이된 거절은 한 줄만 남긴다
+    if (w && !wakeAgain && !(r && (r.ok === true || r.reason === 'rate' || r.reason === 'settling'))) screenFailLog((r && (r.was ? r.reason + ':' + r.was : r.reason)) || 'error', e && e.mobile ? 'phone' : 'mac', null, w.space); // 못 보낸 까닭을 남긴다(글은 적지 않는다)
     if (w) { // 가라앉기를 기다리느라 5초 넘게 거절만 했으면 그것도 한 번 남긴다(첫 글이 왜 늦었는지 나중에 볼 수 있게)
       const slow = !!r && r.reason === 'settling'; const now = Date.now();
       if (!slow || now - (w.settleSeenAt || 0) > 3000) { w.settleAt = slow ? now : 0; w.settleLogged = false; }

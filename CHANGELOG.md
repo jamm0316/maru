@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- On the phone, the first message to a chat that was resting now goes with one tap. Maru waits for the chat to open and then sends it. Before, you had to tap Send two or three times.
+
 ## [1.11.3] - 2026-12-30
 
 ### Changed
