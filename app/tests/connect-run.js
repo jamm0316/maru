@@ -30,16 +30,17 @@ const ask = (w, o) => { const id = crypto.randomBytes(8).toString('hex'); const 
 const tick = async (k) => { for (let i = 0; i < (k || 1); i++) { CONN.connTick(); await sleep(15); } };
 const ans = (w) => { try { const a = JSON.parse(fs.readFileSync(w.f('.conn.ans.json'), 'utf8')); fs.unlinkSync(w.f('.conn.ans.json')); fs.rmSync(w.f('.conn.json'), { force: true }); return a.action; } catch { return ''; } };
 const act = (w, a) => ipc['conn:act']({}, w.id, w.conn ? w.conn.id : '', a);
+const say = (w, ms) => { w.saidAt = w.readSendAt = Date.now() + ms; }; // 사용자가 말했다
 const stepOf = (w) => (w.conn ? w.conn.step : '');
 (async () => {
   const out = {};
   { const w = await setup({ readOn: false }); ask(w, { k: 'calendar', name: undefined }); await tick(2); out.hidden = [fs.existsSync(w.f('.connon')), stepOf(w)]; }
   { const w = await setup(); ask(w, { k: 'calendar', name: undefined }); await tick(2); const a = [stepOf(w), ans(w)]; cal = 'authorized'; act(w, 'go'); await sleep(30); out.calendar = [...a, stepOf(w), ans(w), CONN.connViewOf(w).go]; }
-  { const w = await setup(); ask(w); await tick(2); act(w, 'skip'); const a = [stepOf(w), ans(w)]; await tick(); ask(w); await tick(2); const b = ans(w); ask(w, { asked: true }); await tick(2); out.rest = [...a, b, stepOf(w)]; }
+  { const w = await setup(); ask(w); await tick(2); act(w, 'skip'); const a = [stepOf(w), ans(w)]; out.skipGone = JSON.parse(fs.readFileSync(path.join(home, 'connect.json'), 'utf8')).pend[w.id] === undefined; await tick(); ask(w); await tick(2); const b = ans(w); ask(w, { asked: true }); await tick(2); out.rest = [...a, b, stepOf(w)]; }
   const linked = async () => { const w = await setup(); ask(w, { asked: true }); await tick(2); act(w, 'go'); servers = gmail('connected'); w.conn.lookAt = 0; await tick(2); return w; };
-  { const w = await linked(); const a = [stepOf(w), ans(w)]; w.readSendAt = Date.now() + 1000; await tick(2); const b = stepOf(w); ask(w); await tick(2); out.keepGo = [...a, b, ans(w)]; }
-  { const w = await linked(); w.draft = true; const r1 = act(w, 'resume').ok; const e1 = CONN.connViewOf(w).err; w.draft = false; const r2 = act(w, 'resume').ok; const o = opened.slice(); await tick(2); const none = sent.length; w.ptyGen = 2; route = 'plain'; await tick(); w.conn.nextAt = 0; await tick(2); out.resume = [r1, e1, r2, o, none, sent.map((x) => L.connIsGo(x)), stepOf(w)]; }
-  { const w = await linked(); act(w, 'resume'); w.ptyGen = 2; route = 'plain'; w.readSendAt = Date.now() + 5; await tick(3); out.spoke = [sent.length, stepOf(w)]; }
+  { const w = await linked(); const a = [stepOf(w), ans(w)]; say(w, 1000); await tick(2); const b = stepOf(w); ask(w); await tick(2); out.keepGo = [...a, b, ans(w)]; }
+  { const w = await linked(); w.draft = true; const r1 = act(w, 'resume').ok; const e1 = CONN.connViewOf(w).err; w.draft = false; const r2 = act(w, 'resume').ok; const o = opened.slice(); await tick(2); const none = sent.length; w.ptyGen = 2; route = 'plain'; await tick(); w.conn.nextAt = 0; await tick(2); out.resume = [r1, e1, r2, o, none, sent.map((x) => L.connIsGo(x)), stepOf(w), CONN.connViewOf(w).go]; out.used = JSON.parse(fs.readFileSync(path.join(home, 'connect.json'), 'utf8')).pend[w.id] === undefined; w.readSendAt = Date.now() + 1000; await tick(); out.auto = stepOf(w); say(w, 1000); await tick(); out.gone = stepOf(w); }
+  { const w = await linked(); act(w, 'resume'); w.ptyGen = 2; route = 'plain'; say(w, 5); await tick(3); out.spoke = [sent.length, stepOf(w)]; }
   { const w = await linked(); uuid = UB; await tick(2); out.cleared = [act(w, 'resume').ok, stepOf(w)]; }
   { const w = await setup(); ask(w); await tick(2); const sign = ASK.saskDirReady; ASK.saskDirReady = () => false; act(w, 'skip'); const a = ans(w); ASK.saskDirReady = sign; w.conn.lookAt = Date.now(); await tick(2); out.retry = [a, ans(w), w.conn.live]; }
   { const w = await linked(); act(w, 'resume'); const p = JSON.parse(fs.readFileSync(path.join(home, 'connect.json'), 'utf8')).pend[w.id]; w.conn = null; w.connSeen = false; out.store = [p.step, Object.keys(p).includes('live')]; }

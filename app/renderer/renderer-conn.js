@@ -3,7 +3,7 @@
 // @MX:SPEC docs/specs/connect-card.md
   function connIcon(k, cls) {
     const NS = 'http://www.w3.org/2000/svg'; const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true');
-    for (const d of Lib.CONN_ICON[k] || Lib.CONN_ICON.connector) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); }
+    for (const d of k === 'check' ? Lib.CONN_CHECK : Lib.CONN_ICON[k] || Lib.CONN_ICON.connector) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); }
     return s;
   }
   const readConnEl = $('read-conn'); let readConnSig = ''; let readConnBusy = false;
@@ -15,21 +15,30 @@
     readFollow(() => { if (c) readConnBuild(w.id, c); else { readConnEl.replaceChildren(); readConnEl.hidden = true; } });
     if (had && !readConnEl.contains(document.activeElement)) { const b = readConnEl.querySelector('button.primary') || readConnEl.querySelector('button'); try { (b || readTa).focus(); } catch (x) { /* 무시 */ } }
   }
+  // 아이콘 자리: 서비스는 로고, 못 받으면 첫 글자. 맥 권한은 선 그림
+  const readConnLogos = new Map(); // 카드 id -> data URL | ''
+  function readConnTile(wsId, c, name) {
+    const b = el('span', 'read-conn-ic'); b.setAttribute('aria-hidden', 'true');
+    const plain = () => { if (c.k === 'connector') b.replaceChildren(el('b', '', [...name][0] || '')); else b.replaceChildren(connIcon(c.k, 'read-conn-i')); };
+    const put = (u) => { if (typeof u !== 'string' || !u.startsWith('data:image/')) return; const m = document.createElement('img'); m.alt = ''; m.addEventListener('error', plain); m.src = u; b.replaceChildren(m); };
+    plain(); if (!c.logo) return b;
+    if (readConnLogos.has(c.id)) put(readConnLogos.get(c.id));
+    else window.maru.connLogo(wsId, c.id).then((u) => { if (readConnLogos.size > 30) readConnLogos.clear(); readConnLogos.set(c.id, u); put(u); }, () => { /* 첫 글자로 둔다 */ });
+    return b;
+  }
   // @MX:ANCHOR [conn-card] 연결 카드를 짓는다. 글은 textContent 로만 넣는다
   // @MX:SPEC docs/specs/connect-card.md
   function readConnBuild(wsId, c) {
-    const t = Lib.connText(c, lang, false); const spin = () => { const s = el('span', 'spin'); s.setAttribute('aria-hidden', 'true'); return s; };
-    readConnEl.className = 'read-conn' + (t.line ? ' line' : '') + (c.step === 'ask' || c.step === 'no' ? ' wait' : ''); readConnEl.hidden = false;
+    const t = Lib.connText(c, lang, false);
+    readConnEl.className = 'read-conn' + (c.step === 'ask' || c.step === 'no' ? ' wait' : ''); readConnEl.hidden = false;
     const btn = (b, cls) => { const x = el('button', 'btn' + cls, b.label); x.type = 'button'; x.disabled = readConnBusy; x.addEventListener('click', () => readConnAct(wsId, c.id, b.act)); return x; };
-    if (t.line) {
-      const l = el('div', 'read-conn-l'); l.setAttribute('role', 'status'); l.append(t.spin ? spin() : connIcon(c.k, 'read-conn-i'), el('span', '', t.title)); if (t.pri) l.append(btn(t.pri, c.step === 'done' ? ' primary' : ''));
-      readConnEl.replaceChildren(l); if (t.desc) readConnEl.append(el('p', 'read-conn-d', t.desc)); return;
-    }
-    const k = el('div', 'read-conn-k'); k.append(connIcon(c.k, 'read-conn-i'), el('span', '', t.name));
-    const h = el('div', 'read-conn-t'); if (t.spin) h.append(spin()); h.append(el('span', '', t.title));
-    const acts = el('div', 'read-conn-b'); if (t.sec) acts.append(btn(t.sec, '')); if (t.pri) acts.append(btn(t.pri, ' primary'));
-    const live = el('div', 'read-conn-x'); live.setAttribute('role', 'status'); live.append(h, el('p', 'read-conn-d', t.desc));
-    readConnEl.replaceChildren(k, live, acts);
+    const x = el('div', 'read-conn-x'); x.setAttribute('role', 'status'); x.append(el('div', 'read-conn-t', t.name), el('p', 'read-conn-d', t.desc));
+    const head = el('div', 'read-conn-h'); head.append(readConnTile(wsId, c, t.name), x);
+    if (t.mark === 'check') { const m = el('span', 'read-conn-ok'); m.setAttribute('aria-hidden', 'true'); m.append(connIcon('check', 'read-conn-i')); head.append(m); }
+    if (t.mark === 'spin') { const m = el('span', 'read-conn-ok run'); m.setAttribute('aria-hidden', 'true'); m.append(el('span', 'spin')); head.append(m); }
+    if (t.side) head.append(btn(t.side, ''));
+    readConnEl.replaceChildren(head);
+    if (t.pri || t.sec) { const acts = el('div', 'read-conn-b'); if (t.sec) acts.append(btn(t.sec, '')); if (t.pri) acts.append(btn(t.pri, ' primary')); readConnEl.append(acts); }
   }
   async function readConnAct(wsId, cid, act) {
     if (modalOpen() || readConnBusy) return;

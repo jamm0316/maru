@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- Connection cards have one look for permissions and services, on the Mac and the phone: logo, name, Connect, and Not now. When the connection is done, the same card shows a check mark.
+- Maru can now show a connection card for more services, such as Supabase, Vercel, Figma, and Stripe.
+
+### Fixed
+- On the phone, the Connections sheet shows the Connect button again for services you connect on claude.ai.
+- A connection card that you dismissed or finished no longer comes back when you reopen the app.
+
 ## [1.11.3] - 2026-12-30
 
 ### Changed

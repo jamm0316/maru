@@ -18,7 +18,7 @@ const OPEN = require('./open-past');
 const READ = require('./read-send');
 const MCP = require('./mcp-connect');
 
-const ON_MS = 10000; const DONE_MAX = 8; const DONE_SHOW_MS = 60 * 1000; const RUN_MAX_MS = 15 * 60 * 1000; const GO_MAX_MS = 3 * 60 * 1000;
+const ON_MS = 10000; const DONE_MAX = 8; const RUN_MAX_MS = 15 * 60 * 1000; const GO_MAX_MS = 3 * 60 * 1000;
 const PANE = { calendar: 'calendars', reminders: 'reminders', automation: 'automation', accessibility: 'accessibility', screen: 'screen' };
 
 // ---- 상태 확인: 창을 띄우지 않는 조회만 ----
@@ -26,7 +26,7 @@ const JXA = {
   screen: 'ObjC.import("CoreGraphics"); ObjC.bindFunction("CGPreflightScreenCaptureAccess", ["bool", []]); String($.CGPreflightScreenCaptureAccess())',
   // 앱 이름 -> 묶음 id 와 화면 이름(줄 둘). 없는 앱이면 빈 글(「어디에 있나요」 창을 띄우지 않는 길)
   app: 'ObjC.import("AppKit"); function run(a) { const w = $.NSWorkspace.sharedWorkspace; const p = w.fullPathForApplication(a[0]); if (p.isNil()) return ""; const b = $.NSBundle.bundleWithPath(p); if (b.isNil() || b.bundleIdentifier.isNil()) return ""; return b.bundleIdentifier.js + "\\n" + $.NSFileManager.defaultManager.displayNameAtPath(p).js; }',
-  // 둘째 인자가 ask 면 맥이 한 번 묻는다(사용자가 「계속」을 누른 뒤에만)
+  // 둘째 인자가 ask 면 맥이 한 번 묻는다(사용자가 「연결」을 누른 뒤에만)
   auto: 'ObjC.import("Foundation"); ObjC.import("CoreServices"); ObjC.bindFunction("AEDeterminePermissionToAutomateTarget", ["int", ["void *", "unsigned int", "unsigned int", "bool"]]); function run(a) { const d = $.NSAppleEventDescriptor.descriptorWithBundleIdentifier(a[0]); return String($.AEDeterminePermissionToAutomateTarget(d.aeDesc, 0x2a2a2a2a, 0x2a2a2a2a, a[1] === "ask")); }',
 };
 const osa = (script, args, timeout) => SYS.exec('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script, ...args], { timeout: timeout || 5000, maxBuffer: 1 << 14, cwd: os.homedir() });
@@ -43,14 +43,14 @@ async function connStatus(k, name, space, target) {
     let t = target;
     if (!t) { const r = await osa(JXA.app, [name]); const [bundle, label] = String(r.code === 0 ? r.stdout : '').trim().split('\n'); if (!/^[A-Za-z0-9.-]{3,155}$/.test(bundle || '')) return { status: 'none' }; const lb = String(label || '').replace(/\.app$/, ''); t = { bundle, label: L.connNameOk(lb) ? lb : name }; }
     const r = await osa(JXA.auto, [t.bundle, 'look']); const w = r.code === 0 ? L.connAutoWord(r.stdout) : 'unknown';
-    return { status: w === 'off' ? 'no' : w, ...t }; // 꺼진 앱은 허용 여부를 물을 수 없다: 카드를 띄우고 「계속」 뒤에 앱을 켜서 묻는다
+    return { status: w === 'off' ? 'no' : w, ...t }; // 꺼진 앱은 허용 여부를 물을 수 없다: 카드를 띄우고 「연결」 뒤에 앱을 켜서 묻는다
   }
   const r = await SYS.readMcpList(space);
   if (!r || !r.ok) return { status: 'unknown' };
   return L.connFindServer(r.servers, name);
 }
 
-// ---- 저장: 「지금은 안 함」 쉼과 남은 카드(맥이 화면 기록을 켠 뒤 앱을 다시 열게 해도 「이어서 하기」가 남게) ----
+// ---- 저장: 「지금 안 함」 쉼과 남은 카드(맥이 화면 기록을 켠 뒤 앱을 다시 열게 해도 「이어서 하기」가 남게) ----
 const storeFile = () => path.join(app.getPath('userData'), 'connect.json');
 let store = null;
 function load() {
@@ -60,11 +60,11 @@ function load() {
   return store;
 }
 function save() { if (PERSIST && store) L.writeJsonAtomic(storeFile(), { v: 1, rest: L.connRestClean(store.rest, Date.now()), pend: store.pend }, 'connect'); }
-const KEEP = ['id', 'k', 'name', 'label', 'bundle', 'server', 'via', 'step', 'at', 'denied', 'talk'];
+const KEEP = ['id', 'k', 'name', 'label', 'bundle', 'server', 'via', 'step', 'at', 'denied', 'talk', 'dom'];
 function keep(w) {
   if (!w.id) return; // 설정에서 바로 연 것은 카드가 아니다
   const c = w.conn; const st = load(); const had = JSON.stringify(st.pend[w.id] || null);
-  if (c && ['ask', 'run', 'no', 'fail', 'done', 'going'].includes(c.step) && !(c.step === 'done' && !L.connNeedsGo(c))) st.pend[w.id] = { ...Object.fromEntries(KEEP.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])), step: c.step === 'going' ? 'done' : c.step }; // 이어서 하다 앱이 꺼지면 단추부터 다시 else delete st.pend[w.id];
+  if (c && ['ask', 'run', 'no', 'fail', 'done', 'going'].includes(c.step) && !(c.step === 'done' && !L.connNeedsGo(c))) st.pend[w.id] = { ...Object.fromEntries(KEEP.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])), step: c.step === 'going' ? 'done' : c.step }; else delete st.pend[w.id]; // 이어서 하다 앱이 꺼지면 단추부터 다시
   if (JSON.stringify(st.pend[w.id] || null) !== had) save();
 }
 function restore(w, now) {
@@ -76,6 +76,7 @@ function restore(w, now) {
   if (typeof p.bundle === 'string' && /^[A-Za-z0-9.-]{3,155}$/.test(p.bundle)) c.bundle = p.bundle;
   if (typeof p.server === 'string') c.server = p.server;
   if (L.validSessionUuid(p.talk)) c.talk = p.talk;
+  if (typeof p.dom === 'string') c.dom = L.mcpLogoDomain('http', p.dom);
   if (p.via === 'claudeai' || p.via === 'login') c.via = p.via;
   if (['ask', 'run', 'no', 'fail', 'done'].includes(c.step)) w.conn = c;
 }
@@ -144,7 +145,7 @@ async function take(w, req) {
   const d = L.connDecide({ space: w.space || 'me', req, status: s.status, rest: load().rest, now, bundle: s.bundle });
   const had = w.conn && w.conn.step === 'done' && w.conn.k === req.k && L.connNeedsGo(w.conn) && (w.conn.label || '') === (s.label || ''); // 이어 놓고 아직 「이어서 하기」를 안 눌렀다
   if (d.answer) { answer(w, req.id, d.answer === 'already' && had ? 'connected' : d.answer); return; }
-  w.conn = { id: req.id, k: req.k, name: req.name, label: s.label || '', bundle: s.bundle, server: s.name, via: s.via, step: s.status === 'denied' ? 'no' : 'ask', at: now, stepAt: now, live: true, fed: false, denied: s.status === 'denied', phone: w.byPhone === true, talk: OPEN.wsSessionUuid(w) || undefined };
+  w.conn = { id: req.id, k: req.k, name: req.name, label: s.label || '', bundle: s.bundle, server: s.name, via: s.via, dom: s.dom || '', step: s.status === 'denied' ? 'no' : 'ask', at: now, stepAt: now, live: true, fed: false, denied: s.status === 'denied', phone: w.byPhone === true, talk: OPEN.wsSessionUuid(w) || undefined };
   keep(w); WS.wsChanged(false);
 }
 // 1초마다: 표지 유지, 요청 읽기, 상태 다시 보기, 이어서 하기
@@ -165,15 +166,15 @@ function connTick() {
     } catch { /* 한 작업 공간의 실패가 다른 곳을 막지 않는다 */ }
   }
 }
+const spokeAt = (w) => Math.min(w.readSendAt || 0, w.saidAt || 0); // 사용자가 말한 시각: 앱이 넣는 글(지시·보고 깨우기)은 saidAt 을 올리지 않는다
 const LOOK_MS = { run: 2000, ask: 10000, no: 5000, fail: 10000 };
 function look(w, now) {
   const c = w.conn; const talk = OPEN.wsSessionUuid(w);
   if (c.talk && talk && talk !== c.talk) { clear(w); return; } // 새 대화가 되었다(/clear, 이어 열기 실패): 앞 대화의 카드는 뜻이 없다
   if (!c.talk && talk) c.talk = talk;
-  if (c.owe && c.live) feed(w, c, c.owe);
+  if (c.owe && c.live) { feed(w, c, c.owe); keep(w); }
   if (c.step === 'going') { goTick(w, now); return; }
-  if (c.step === 'done' && !L.connNeedsGo(c) && now - c.stepAt > DONE_SHOW_MS) { clear(w); return; }
-  if ((c.step === 'off' || (c.step === 'done' && c.k !== 'connector')) && (w.readSendAt || 0) > c.stepAt) { clear(w); return; } // 사용자가 새로 말을 걸었다: 한 줄은 물러난다. 서비스는 대화를 다시 열어야 쓸 수 있어 단추를 남긴다
+  if ((c.step === 'off' || (c.step === 'done' && (c.k !== 'connector' || !L.connNeedsGo(c)))) && spokeAt(w) > c.stepAt) { clear(w); return; } // 사용자가 새로 말을 걸었다: 끝난 카드는 물러난다. 서비스는 대화를 다시 열어야 쓸 수 있어 단추를 남긴다
   if (!c.live && now - c.at > L.CONN_KEEP_MS) { clear(w); return; }
   const every = c.k === 'connector' ? (c.step === 'run' ? (now - c.stepAt < 60000 ? 5000 : 15000) : 0) : LOOK_MS[c.step] || 0; // `claude mcp list` 는 몇 초가 걸려 로그인을 기다리는 동안만 읽는다
   if (c.step === 'run' && now - c.stepAt > RUN_MAX_MS) { step(w, 'stop'); return; }
@@ -182,7 +183,7 @@ function look(w, now) {
   if (c.step === 'run' && c.via === 'login') { const j = MCP.connectState(c.server, w.space || 'me'); if (j.failed || j.unsupported || j.needPaste) { c.looking = false; step(w, 'error'); return; } if (!j.done && !j.none) { c.looking = false; return; } }
   connStatus(c.k, c.name, w.space || 'me', c.bundle ? { bundle: c.bundle, label: c.label } : null).then((s) => { if (w.conn === c && s.status === 'ok') step(w, 'got'); }, () => {}).finally(() => { c.looking = false; c.lookAt = Date.now(); });
 }
-// 「계속」·「연결」을 눌렀다. 맥의 창·설정·브라우저를 연다
+// 「연결」을 눌렀다. 맥의 창·설정·브라우저를 연다
 async function go(w, c, byPhone) {
   step(w, 'go');
   const mine = () => w.conn === c && c.step === 'run';
@@ -229,14 +230,14 @@ function goStart(w, c) {
 }
 function goTick(w, now) {
   const c = w.conn;
-  if (!c.sending && (w.readSendAt || 0) > c.goAt) { clear(w); return; } // 그사이 사용자가 직접 말했다: 고정 문장을 덧붙이지 않는다
+  if (!c.sending && spokeAt(w) > c.goAt) { clear(w); return; } // 그사이 사용자가 직접 말했다: 고정 문장을 덧붙이지 않는다
   if (now - c.goAt > GO_MAX_MS) { step(w, 'stuck', 'stuck'); return; }
   if (c.phase === 'open') { if (w.term && w.ptyGen !== c.gen) { c.phase = 'send'; c.nextAt = now + 2000; } return; }
   if (c.sending || now < (c.nextAt || 0) || !w.term) return;
   let route = 'wait'; try { route = L.wakePath(READ.readCtxOf(w, now)); } catch { /* 다음에 다시 */ }
   if (route === 'wait') return;
   c.sending = true; // 빈 입력줄을 화면에서 확인하고 넣는다(쓰던 글은 지우지 않는다)
-  const end = (r) => { c.sending = false; if (w.conn !== c) return; if (r && r.ok === true) clear(w); else if (r && r.reason === 'force-unsent') step(w, 'stuck', 'stuck'); else c.nextAt = Date.now() + 3000; };
+  const end = (r) => { c.sending = false; if (w.conn !== c) return; if (r && r.ok === true) { c.used = true; step(w, 'sent'); } else if (r && r.reason === 'force-unsent') step(w, 'stuck', 'stuck'); else c.nextAt = Date.now() + 3000; };
   let p; try { p = READ.readSendChecked(w, L.connGoText(WS.curLang()), (cx) => L.readCanSendScreen(cx), { plain: true, screen: true, tell: true }); } catch { end(null); return; }
   Promise.resolve(p).then(end, () => end(null));
 }
@@ -272,6 +273,11 @@ function act(w, id, a, byPhone) {
 }
 ipcMain.handle('conn:act', (e, id, cid, a) => (SYS.fromMain(e) ? act(wsOf(String(id)), String(cid), String(a), false) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('mobile:conn-act', (e, id, cid, a) => (e && e.mobile ? act(wsOf(String(id)), String(cid), String(a), true) : { ok: false, reason: 'invalid' }));
+
+// 카드의 서비스 로고(data URL). 화면은 카드 id 만 보내고, 도메인은 앱이 정한 것만 쓴다. 못 받으면 ''(첫 글자로 그린다)
+async function logo(w, cid) { const c = w && w.conn; return c && c.id === cid && c.dom && !TEST_UI ? MCP.logoFor(c.dom).catch(() => '') : ''; }
+ipcMain.handle('conn:logo', (e, id, cid) => (SYS.fromMain(e) ? logo(wsOf(String(id)), String(cid)) : ''));
+ipcMain.handle('mobile:conn-logo', (e, id, cid) => (e && e.mobile ? logo(wsOf(String(id)), String(cid)) : ''));
 
 // ---- 설정 「연결」 묶음 ----
 async function macStates() {

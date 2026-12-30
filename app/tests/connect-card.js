@@ -56,10 +56,14 @@ t('R7 이어서 하기: 서비스 연결이거나 기다리던 도구가 끝났�
 });
 t('R3 connFindServer: 이름이 맞는 서버의 상태와 잇는 길', () => {
   const S = [{ name: 'claude.ai Gmail', kind: 'http', target: 'gmail.mcp.example', status: 'auth' }, { name: 'notion', kind: 'http', target: 'mcp.notion.com', status: 'connected' }];
-  assert.deepStrictEqual(L.connFindServer(S, 'gmail'), { status: 'no', label: 'Gmail', name: 'claude.ai Gmail', via: L.mcpConnectKind(S[0]) });
+  assert.deepStrictEqual(L.connFindServer(S, 'gmail'), { status: 'no', label: 'Gmail', name: 'claude.ai Gmail', via: L.mcpConnectKind(S[0]), dom: 'google.com' });
   assert.strictEqual(L.connFindServer(S, 'Notion').status, 'ok');
-  assert.deepStrictEqual(L.connFindServer([], 'google drive'), { status: 'no', label: 'Google Drive', name: '', via: 'claudeai' });
+  assert.deepStrictEqual(L.connFindServer([], 'google drive'), { status: 'no', label: 'Google Drive', name: '', via: 'claudeai', dom: 'google.com' });
+  assert.deepStrictEqual(['supabase', 'Jira', 'monday'].map((x) => L.connFindServer([], x).label), ['Supabase', 'Atlassian', 'monday.com']);
+  assert.strictEqual(L.connFindServer([{ name: 'my db', kind: 'http', target: 'mcp.acme.io', status: 'auth' }], 'my db').dom, 'acme.io');
   assert.strictEqual(L.connFindServer(S, 'NoSuch').status, 'none');
+  assert.deepStrictEqual(['constructor', 'toString', '__proto__'].map((x) => L.connFindServer([{ name: '--', kind: 'http', target: 'a.example', status: 'connected' }], x).status), ['none', 'none', 'none']);
+  assert.strictEqual(L.connKey('me', 'connector', 'Jira'), L.connKey('me', 'connector', 'Atlassian'));
 });
 t('맥 권한 값 읽기: 모르는 값은 확인 못 함', () => {
   assert.deepStrictEqual(['0', '-1743\n', '-1744', '-600', '', '-50'].map(L.connAutoWord), ['ok', 'denied', 'no', 'off', 'unknown', 'unknown']);
@@ -69,18 +73,19 @@ t('R6 connText: 모든 종류·걸음에 두 언어의 글이 있고 단추는 �
   for (const lang of ['ko', 'en']) for (const k of L.CONN_KINDS) for (const step of ['ask', 'run', 'no', 'fail', 'off', 'done', 'going']) for (const phone of [false, true]) for (const web of k === 'connector' ? [false, true] : [false]) {
     if (k === 'connector' && step === 'no') continue; // 맥에서 거절하는 걸음은 맥 권한에만 있다
     const x = L.connText(view({ k, step, web, label: 'Notes', go: step === 'done' }), lang, phone); const at = [lang, k, step, phone, web].join(' ');
-    assert.ok(x.title && x.name, at); assert.ok(!/undefined|\{n\}/.test(JSON.stringify(x)), at);
-    for (const b of [x.pri, x.sec]) if (b) { assert.ok(b.label && L.CONN_ACTS.includes(b.act), at); assert.ok(!/허용|Allow/.test(b.label), at); }
-    if (phone) for (const b of [x.pri, x.sec]) if (b) assert.ok(L.connPhoneActOk({ web }, b.act), '폰에서 못 하는 단추: ' + at);
+    assert.ok(x.name && x.desc, at); assert.strictEqual(x.mark === 'check', step === 'done', at); assert.ok(!/undefined|\{n\}/.test(JSON.stringify(x)), at);
+    for (const b of [x.pri, x.sec, x.side]) if (b) { assert.ok(b.label && L.CONN_ACTS.includes(b.act), at); assert.ok(!/허용|Allow/.test(b.label), at); }
+    if (phone) for (const b of [x.pri, x.sec, x.side]) if (b) assert.ok(L.connPhoneActOk({ web }, b.act), '폰에서 못 하는 단추: ' + at);
   }
   assert.strictEqual(L.connText(view({ pane: true, step: 'run' }), 'ko').pri.act, 'pane', '전에 거절한 권한은 설정에서 켠다');
+  const a = L.connText(view(), 'ko'); assert.deepStrictEqual([a.pri.label, a.sec.label], ['연결', '지금 안 함'], '사용자가 정한 두 단추');
 });
 t('R9 폰: 맥 화면이 필요한 동작은 받지 않는다', () => {
   assert.deepStrictEqual(L.CONN_ACTS.filter((a) => L.connPhoneActOk(view(), a)), ['skip', 'resume']);
   assert.deepStrictEqual(L.CONN_ACTS.filter((a) => L.connPhoneActOk(view({ k: 'connector', web: true }), a)), ['go', 'skip', 'stop', 'open', 'resume']);
 });
 t('R6 connView: 서버 이름·묶음 id 는 화면으로 보내지 않는다', () => {
-  assert.deepStrictEqual(Object.keys(L.connView({ id: ID, k: 'connector', server: 's', bundle: 'b', step: 'ask' })).sort(), ['err', 'go', 'id', 'k', 'label', 'pane', 'step', 'wait', 'web']);
+  assert.deepStrictEqual(Object.keys(L.connView({ id: ID, k: 'connector', server: 's', bundle: 'b', step: 'ask' })).sort(), ['err', 'go', 'id', 'k', 'label', 'logo', 'pane', 'step', 'wait', 'web']);
 });
 t('R9 폰 목록: 카드에 기다림(wait)을 싣고, 모르는 값은 뺀다', () => {
   const c = L.connView({ id: ID, k: 'connector', label: 'Gmail', step: 'ask', live: true, via: 'claudeai' }); const v = L.mobileWsView([{ id: 'a1', title: 'x', space: 'me', conn: { ...c, server: 's' } }], { company: false }, () => '')[0].conn;
@@ -90,6 +95,8 @@ t('R10 connRows: 켜짐·꺼짐·거절·모름', () => {
   const r = L.connRows({ calendar: 'ok', reminders: 'denied', accessibility: 'no' }, [{ name: 'claude.ai Notion', kind: 'http', target: 'x.y', status: 'connected' }]);
   assert.deepStrictEqual(r.mac.map((x) => x.state), ['on', 'denied', 'unknown', 'off', 'unknown']); assert.deepStrictEqual(r.svc.map((x) => [x.label, x.state]), [['Notion', 'on']]);
   assert.deepStrictEqual(L.connPhoneRows({ ok: true, mac: r.mac, svc: [{ name: 'claude.ai Gmail', label: 'Gmail', state: 'off', via: 'claudeai' }], svcOk: true }).svc, [{ label: 'Gmail', state: 'off', web: true }], '폰에는 서버 이름을 보내지 않는다');
+  const out = L.mobileCallOut('mobile:conn-rows', L.connPhoneRows({ ok: true, mac: [], svc: [{ name: 's', label: 'Gmail', state: 'off', via: 'claudeai' }], svcOk: true })); assert.strictEqual(out.svc[0].web, true, '폰의 「연결」 단추가 보인다');
+  assert.strictEqual(L.mobileCallOut('mobile:conn-logo', 'data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA'); assert.strictEqual(L.mobileCallOut('mobile:conn-logo', 'data:image/svg+xml;base64,AAAA'), '');
 });
 t('연결 카드 원문: 상태를 볼 때는 창을 띄우는 조회를 쓰지 않는다, 단추 없이 시작하지 않는다', () => {
   const s = srcText('main/connect-card.js'); const look = s.slice(s.indexOf('async function connStatus('), s.indexOf('// ---- 저장'));
@@ -107,7 +114,9 @@ t('카드의 길: 확인·답·쉼·이어서 하기(실제 main 길)', () => {
     assert.deepStrictEqual(got.calendar, ['ask', '', 'done', 'connected', false], '맥 권한은 같은 답 안에서 이어진다');
     assert.deepStrictEqual(got.rest, ['off', 'skip', 'rest', 'ask'], '다시 직접 시키면 쉬지 않는다');
     assert.deepStrictEqual(got.keepGo, ['done', 'connected', 'done', 'connected'], '새로 말을 걸어도 서비스의 「이어서 하기」는 남는다');
-    assert.deepStrictEqual(got.resume, [false, 'draft', true, ['pty:restart-request'], 0, [true], ''], '쓰던 글이 있으면 다시 열지 않고, 다시 열린 뒤에만 한 번 보낸다');
+    assert.deepStrictEqual(got.resume, [false, 'draft', true, ['pty:restart-request'], 0, [true], 'done', false], '쓰던 글이 있으면 다시 열지 않고, 다시 열린 뒤에만 한 번 보낸다');
+    assert.strictEqual(got.gone, '', '체크 표시는 사용자가 다음 말을 걸 때까지 남는다');
+    assert.deepStrictEqual([got.used, got.skipGone, got.auto], [true, true, 'done'], '끝난 카드는 저장에서 빠지고, 앱이 넣은 글로는 물러나지 않는다');
     assert.deepStrictEqual(got.spoke, [0, ''], '그사이 사용자가 말했으면 고정 문장을 보내지 않는다');
     assert.deepStrictEqual(got.cleared, [false, ''], '새 대화가 되면 앞 대화의 카드는 사라진다');
     assert.deepStrictEqual(got.retry, ['', 'skip', false], '답을 못 쓰면 다시 쓴다');
