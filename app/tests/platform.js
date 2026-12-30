@@ -120,3 +120,21 @@ t('묶음 파일 검사: 개발용 파일과 다른 운영체제의 node-pty 판
   assert.deepStrictEqual(strayFiles(good.concat('/tests/platform.js', '/test.js', '/CLAUDE.md', pre + 'win32-x64/pty.node', pre + 'darwin-x64/pty.node'), files, 'darwin').length, 5);
   assert.ok(/checkAsar\(/.test(fs.readFileSync(path.join(APP_DIR, 'tools', 'verify-bundle.js'), 'utf8')));
 });
+
+t('셸 도구: 크기·해시·시각을 운영체제에 맞는 도구로 읽고, 맥 전용 문법은 도우미 밖에 없다(platform R7)', () => {
+  const root = path.join(APP_DIR, '..');
+  const bad = /^[^#]*(stat -f %|md5 -[qr]|stat -f '%)/;
+  for (const f of ['scripts/dream.sh', 'scripts/mem-edit.sh', 'scripts/reflect.sh', 'bin/maru']) {
+    const src = lf(fs.readFileSync(path.join(root, f), 'utf8'));
+    assert.ok(!src.split('\n').some((l) => bad.test(l) && !/maru_bsd/.test(l)), f);
+  }
+  const lib = lf(fs.readFileSync(path.join(root, 'scripts', 'lib.sh'), 'utf8'));
+  assert.ok(lib.split('\n').filter((l) => bad.test(l)).every((l) => /maru_bsd/.test(l)));
+  if (process.platform === 'win32') return;
+  const { execFileSync } = require('child_process');
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'maru-plat-'));
+  fs.writeFileSync(path.join(tmp, 'a.md'), 'hi\n');
+  const out = execFileSync('bash', ['-c', 'MARU_LIB_SOFT=1 . "$1" 2>/dev/null; maru_fsize "$2/a.md"; maru_md5 < "$2/a.md"; mem_snap "$2"; maru_fsize "$2/없음"; MARU_OS=MINGW64_NT-10.0 maru_is_win && echo win', '_', path.join(root, 'scripts', 'lib.sh'), tmp], { encoding: 'utf8' }).split('\n');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  assert.deepStrictEqual(out.slice(0, 5), ['3', '764efa883dda1e11db47671c4a3bbd9e', '764efa883dda1e11db47671c4a3bbd9e ./a.md', '0', 'win']);
+});

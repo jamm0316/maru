@@ -40,9 +40,22 @@ MARU_PATH_PREFIX=${MARU_PATH_PREFIX-/opt/homebrew/bin:/usr/local/bin:$HOME/.loca
 export PATH
 # ==============================================================================
 
+# ---- 운영체제 차이(platform R7): 맥은 BSD 도구(stat -f, md5), 리눅스·윈도우 Git Bash 는 GNU 도구(stat -c, md5sum) ----
+# @MX:ANCHOR [platform-shell-tools] 파일 크기·시각·해시를 운영체제에 맞는 도구로 읽는다
+# @MX:SPEC docs/specs/platform.md
+MARU_OS=${MARU_OS:-$(uname -s 2>/dev/null)}
+maru_bsd() { case $MARU_OS in Darwin|*BSD) return 0 ;; *) return 1 ;; esac; }
+maru_is_win() { case $MARU_OS in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }
+# 파일 크기(바이트), 못 읽으면 0: maru_fsize <파일>
+maru_fsize() { local n; if maru_bsd; then n=$(stat -f %z "$1" 2>/dev/null); else n=$(stat -c %s "$1" 2>/dev/null); fi; [[ "$n" =~ ^[0-9]+$ ]] && printf '%s\n' "$n" || echo 0; }
+# 만든 시각(epoch), 모르면 빈 값: maru_btime <파일>
+maru_btime() { if maru_bsd; then stat -f %B "$1" 2>/dev/null; else stat -c %W "$1" 2>/dev/null; fi; }
+# 표준 입력의 md5 16진수만: maru_md5 < 파일
+maru_md5() { if maru_bsd; then md5 -q; else md5sum | cut -d' ' -f1; fi; }
+
 # 로그 1MB 초과 시 .1로 회전: rotate_log <파일>
 rotate_log() {
-  if [ "$(stat -f %z "$1" 2>/dev/null || echo 0)" -gt 1048576 ]; then mv -f "$1" "$1.1"; fi
+  if [ "$(maru_fsize "$1")" -gt 1048576 ]; then mv -f "$1" "$1.1"; fi
 }
 
 # 잠금: mkdir 성공한 쪽만 소유. PID를 기록한다.
@@ -76,10 +89,15 @@ acquire_lock() {
 }
 
 # memory 디렉터리 스냅샷(파일별 md5): mem_snap <memdir>
-mem_snap() { (cd "$1" 2>/dev/null && find . -type f -print0 | xargs -0 md5 -r 2>/dev/null | sort); }
+mem_snap() {
+  # GNU 는 md5 -r 모양(「해시 경로」)에 맞춘다: 빈 폴더면 실행 안 함(-r), 두 칸·* 표지·이스케이프 표지 \ 를 걷는다
+  (cd "$1" 2>/dev/null || exit 1
+   if maru_bsd; then find . -type f -print0 | xargs -0 md5 -r 2>/dev/null
+   else find . -type f -print0 | xargs -0 -r md5sum -- 2>/dev/null | sed 's/^\\\{0,1\}\([0-9a-f]*\) [ *]/\1 /'; fi | sort)
+}
 # 기억 본문 해시(journal/·diary/ 제외): dream 의 "기억이 바뀌었나" 표지용. 일지·하루 회고만 늘어난 것은 본문 변경으로 보지 않는다.
 # 기억 본문 = journal/·diary/ 밖의 *.md 파일(MEMORY.md 포함)만. .DS_Store 같은 부스러기 파일은 해시에 넣지 않는다.
-mem_body_hash() { mem_snap "$1" | grep -v -e ' \./journal/' -e ' \./diary/' | grep -E ' \./(.*\.md|INDEX\.txt)$' | md5 -q; }
+mem_body_hash() { mem_snap "$1" | grep -v -e ' \./journal/' -e ' \./diary/' | grep -E ' \./(.*\.md|INDEX\.txt)$' | maru_md5; }
 # 일지에서 epoch 이후 덧붙은 중요도 8 이상 항목 수: journal_high_since <memdir> <epoch>. journal/ 최상위 날짜 파일(일반 파일)의
 # `## HH:MM …` 블록 시각(파일 날짜 + 시각, 로컬)이 epoch 보다 뒤인 블록의 `- [한 일|결정|남은 일] (8~10) …` 줄을 센다.
 # 읽는 데 실패하면 보수적으로 1("있음")을 출력한다.
@@ -591,8 +609,7 @@ reset_blocks() {
   [ -f "$f" ] && [ ! -L "$f" ] || return 1
   at=$(head -c 20 "$f" 2>/dev/null | tr -d '[:space:]')
   [[ "$at" =~ ^[0-9]{9,11}$ ]] || return 1
-  birth=$(stat -f %B "$1" 2>/dev/null)
-  [[ "$birth" =~ ^[0-9]+$ ]] && [ "$birth" -gt 0 ] || birth=$(stat -c %W "$1" 2>/dev/null)
+  birth=$(maru_btime "$1")
   [[ "$birth" =~ ^[0-9]+$ ]] && [ "$birth" -gt 0 ] || return 1
   [ "$birth" -lt "$at" ]
 }
@@ -2121,7 +2138,8 @@ _maru_resolve_tool() {
   MARU_ENV_ERR="마루: $t 를 실행할 수 없습니다(원인: $why). 폴백 후보(${MARU_TOOL_DIRS:-없음})에도 동작하는 것이 없습니다."
   case $why in
     *license*|*xcodebuild*) MARU_ENV_ERR="$MARU_ENV_ERR Xcode 라이선스 미동의로 보입니다 -> 터미널에서: sudo xcodebuild -license" ;;
-    *) MARU_ENV_ERR="$MARU_ENV_ERR Command Line Tools(xcode-select --install) 또는 Homebrew 로 $t 를 설치하세요." ;;
+    *) if maru_is_win; then MARU_ENV_ERR="$MARU_ENV_ERR 윈도우에서는 python.org 의 Python 3 과 Git for Windows 를 설치하세요."
+       else MARU_ENV_ERR="$MARU_ENV_ERR Command Line Tools(xcode-select --install) 또는 Homebrew 로 $t 를 설치하세요."; fi ;;
   esac
   return 1
 }
@@ -2150,11 +2168,24 @@ maru_mem_check() {
   return 0
 }
 
+# 윈도우(Git Bash)는 python3 이름이 없거나 스토어로 가는 가짜일 수 있다: python, py -3 순서로 파이썬 3 을 찾아
+# data/state/win-bin/python3 실행 파일로 세워 PATH 앞에 둔다. 찾으면 0(platform R7)
+_maru_win_python() {
+  local d=$MARU_DATA/state/win-bin run
+  if command python -c 'import sys; sys.exit(sys.version_info[0] != 3)' >/dev/null 2>&1 </dev/null; then run='python'
+  elif command py -3 -c 'pass' >/dev/null 2>&1 </dev/null; then run='py -3'
+  else return 1; fi
+  # 함수가 아니라 실행 파일로 둔다: perl exec·timeout 같은 바깥 프로그램도 PATH 로 찾는다
+  mkdir -p "$d" 2>/dev/null && printf '#!/bin/sh\nexec %s "$@"\n' "$run" > "$d/python3" && chmod +x "$d/python3" || return 1
+  case ":$PATH:" in *":$d:"*) ;; *) PATH="$d:$PATH"; export PATH ;; esac
+  _maru_probe python3
+}
+
 _maru_resolve_env() {
   local s why pw="" gw=""
   PROJECTS=${PROJECTS%/}
   # 둘 다 PATH 를 건드리기 전에 먼저 실행해 본다(원인을 정확히 남기기 위해)
-  _maru_probe python3 || pw=$(_maru_why python3)
+  _maru_probe python3 || { maru_is_win && _maru_win_python; } || pw=$(_maru_why python3)
   _maru_probe git || gw=$(_maru_why git)
   _maru_resolve_tool python3 "$pw" || return 1
   _maru_resolve_tool git "$gw" || return 1

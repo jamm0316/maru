@@ -157,7 +157,7 @@ doctor() {
 
   local pl=$HOME/Library/LaunchAgents/com.maru.dream.plist sz
   if [ -f "$pl" ]; then
-    sz=$(stat -f %z "$pl" 2>/dev/null || echo 0)
+    sz=$(wc -c < "$pl" 2>/dev/null | tr -d " "); [[ "$sz" =~ ^[0-9]+$ ]] || sz=0   # 운영체제마다 같은 wc
     if [ "$sz" -lt 100 ]; then warn "plist 가 비정상적으로 작음(${sz}바이트): $pl -> ./install.sh 로 다시 설치"
     elif plutil -lint "$pl" >/dev/null 2>&1; then ok "plist ${sz}바이트, plutil -lint 통과"
     else warn "plist plutil -lint 실패: $pl"; fi
