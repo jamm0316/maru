@@ -18,6 +18,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 - Phone notifications now read like messages: the chat name on top, then the start of the answer. Before, they only said that a task was done.
+- The dot wave no longer plays after you send a message. A short status line shows that Maru is working, and the answer appears right away.
 
 ## [1.11.2] - 2026-12-30
 

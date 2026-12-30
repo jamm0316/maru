@@ -59,7 +59,7 @@
 
 ## 폰에서 허용할 동작(후보, 1a 에서 확정)
 읽기(맥 → 폰):
-- 대화·작업 공간: `getWorkspaces` `talkGet` `onSurfChanged` `onWorkspacesChanged` `agentsGet` `actGet` `readOn` `readSnap` `readDiag`
+- 대화·작업 공간: `getWorkspaces` `talkGet` `onSurfChanged` `onWorkspacesChanged` `agentsGet` `actGet` `readOn` `readSnap`
 - 오늘: `getPanels` `getSchedules` `scheduleDetail` `tipsGet` `tipsTrick` `getReports` `getProfile`(레벨·이름만)
 - 알림: `onNoticeToast` `onNoticeGo` `inboxDetail`(읽기만) `noticePrefs`(읽기만)
 - 질문: `kidAsks` `readSaskAnswer` 상태 조회

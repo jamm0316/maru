@@ -1345,13 +1345,12 @@ function actLiveFrom(items, conv) {
   for (const it of mine) if (lo === null || it.at < lo) lo = it.at;
   return lo;
 }
-// 작업 중 칸의 조립 골격(.read-build)이 어느 단계인가(reading-view.md R33). 경계를 넘을 때만 화면 클래스를 바꾸게 값만 돌려준다.
+// 작업 중 표시가 어느 단계인가(reading-view.md R33). 경계를 넘을 때만 문구를 바꾸게 값만 돌려준다.
 //   o = { now, turnAt(턴 시작 ms, 모르면 null), lastSignalAt(마지막 신호 ms, 모르면 0), running(끝나지 않은 도구가 있는가) }
 //   long: 턴이 30초를 넘었다(머리에 시간·도구 수). quiet: 도는 도구가 없고 신호가 15초 넘게 없다. quietLong: 2분 넘게 없다. quietSec: 조용한 지 몇 초(조용하지 않으면 0)
-// @MX:ANCHOR [act-build-phase] 골격의 단계 판정(30초·15초·2분, 도는 도구가 있으면 조용함 아님)
+// @MX:ANCHOR [act-build-phase] 작업 중 표시의 단계 판정(30초·15초·2분, 도는 도구가 있으면 조용함 아님)
 // @MX:SPEC docs/specs/reading-view.md
 const BUILD_LONG_MS = 30000; const BUILD_QUIET_MS = 15000; const BUILD_QUIET_LONG_MS = 120000;
-const BUILD_MARKS_MAX = 4; const BUILD_COLS = 8; const BUILD_ROWS = 3; const BUILD_MARK_NAME_MAX = 18; // 캔버스 칸(가로 8 × 세로 3)과 한 번에 두는 신호 표지·앰비언트 점 수
 function buildPhase(o) {
   const no = { long: false, quiet: false, quietLong: false, quietSec: 0 };
   if (!o || typeof o !== 'object' || !Number.isFinite(o.now)) return no;
@@ -1360,14 +1359,6 @@ function buildPhase(o) {
   const idle = sig > 0 ? o.now - sig : 0;
   const quiet = o.running !== true && sig > 0 && idle > BUILD_QUIET_MS;
   return { long, quiet, quietLong: quiet && idle > BUILD_QUIET_LONG_MS, quietSec: quiet ? Math.floor(idle / 1000) : 0 };
-}
-// 캔버스 칸 하나를 고른다: busy(이미 쓰는 칸 번호들)를 피해 무작위로. 빈 칸이 없으면 -1. rnd 는 [0,1) 를 돌려주는 함수(시험에서 바꿔 넣는다)
-function buildCellPick(busy, rnd) {
-  const taken = new Set(Array.isArray(busy) ? busy : []); const free = [];
-  for (let i = 0; i < BUILD_COLS * BUILD_ROWS; i++) if (!taken.has(i)) free.push(i);
-  if (!free.length) return -1;
-  const r = typeof rnd === 'function' ? Number(rnd()) : Math.random();
-  return free[Math.min(free.length - 1, Math.max(0, Math.floor((Number.isFinite(r) ? r : 0) * free.length)))];
 }
 // 끝난 도구가 몇 개인가와 도는 도구가 있는지, 마지막 신호 시각(ms)을 활동 항목들에서 구한다. items: actParse 항목(at ms, done, ms)
 function buildItemsInfo(items) {
@@ -1395,47 +1386,11 @@ function buildHasSurf(items, surfAts) {
   return false;
 }
 // 스크린 리더에 알릴 단계: 0 없음(숨김 포함) 1 오래 걸림(도구 수) 2 조용함 3 아주 오래. 바뀔 때만 글을 바꾸게 한다(시간은 넣지 않는다)
-// 답변 짜임(live-surface.md R21)의 판정. 시각 창이 아니라 턴으로 묶는다: 캔버스가 이 질문(q) 동안 실제로 보인 시간을 모은다.
-// seen: { id, q, ms, last, h } 또는 null. 틱 사이가 2초를 넘으면 그 틈은 세지 않는다(숨었다 다시 보인 경우)
-const REVEAL_SEEN_MIN_MS = 1500; const REVEAL_SEEN_GAP_MS = 2000; const REVEAL_STALE_MS = 30000;
-function revealSeenStep(seen, id, q, now, h) {
-  if (typeof id !== 'string' || !id || typeof q !== 'string' || !q || !Number.isFinite(now)) return seen || null;
-  const same = seen && seen.id === id && seen.q === q;
-  const add = same && Number.isFinite(seen.last) ? Math.max(0, Math.min(REVEAL_SEEN_GAP_MS, now - seen.last)) : 0;
-  return { id, q, ms: (same ? seen.ms : 0) + add, last: now, h: Number.isFinite(h) && h > 0 ? h : (same ? seen.h : 0) };
-}
-// 캔버스 → 답변 격자 넘김(live-surface.md R21). 물결 진행 시점: 애니메이션 currentTime 을 주기로 나눈 나머지(ms). 못 읽으면 0
-function revealWavePhase(currentTime, period) {
-  if (!Number.isFinite(currentTime) || currentTime < 0 || !Number.isFinite(period) || period <= 0) return 0;
-  return Math.round(currentTime % period);
-}
-// 답변 노드 위쪽(wrapTop)을 캔버스가 있던 화면 위쪽(snapTop)에 맞추는 스크롤 보정. 스크롤 끝에 막혀 남는 차이(residual, 양수면 답변 노드가 더 아래)는 translateY 로 준다
-function revealHandoffScroll(snapTop, wrapTop, scrollTop, maxScroll) {
-  if (![snapTop, wrapTop, scrollTop, maxScroll].every(Number.isFinite)) return { scrollTo: Number.isFinite(scrollTop) ? scrollTop : 0, residual: 0 };
-  const delta = wrapTop - snapTop; const to = Math.min(Math.max(0, maxScroll), Math.max(0, scrollTop + delta));
-  const residual = delta - (to - scrollTop);
-  return { scrollTo: to, residual: Math.abs(residual) < 0.5 ? 0 : residual };
-}
-// 격자의 시작 가로 위치·폭(답변 노드 기준). 캔버스와 1px 안쪽으로 같으면 null(손대지 않는다)
-function revealGridBox(snapLeft, snapWidth, wrapLeft, wrapWidth) {
-  if (![snapLeft, snapWidth, wrapLeft, wrapWidth].every(Number.isFinite) || snapWidth <= 0) return null;
-  if (Math.abs(snapLeft - wrapLeft) < 1 && Math.abs(snapWidth - wrapWidth) < 1) return null;
-  return { left: snapLeft - wrapLeft, width: snapWidth };
-}
-// 새 답변이 왔을 때 짤지: 'ok' 또는 건너뛰는 까닭(진단 기록용)
-function revealVerdict(seen, id, q, now) {
-  if (!seen) return 'unseen';
-  if (seen.id !== id) return 'other-ws';
-  if (seen.q !== q) return 'other-turn';
-  if (!(seen.ms >= REVEAL_SEEN_MIN_MS)) return 'short';
-  if (!Number.isFinite(now) || now - seen.last > REVEAL_STALE_MS) return 'stale';
-  return 'ok';
-}
 function buildStage(ph, hide) {
   if (hide || !ph) return 0;
   return ph.quietLong ? 3 : ph.quiet ? 2 : ph.long ? 1 : 0;
 }
-// 활동 상자 머리 한 줄의 단계(R33): o = { wait(확인 대기만. 압축 중은 캔버스만 숨기고 머리 글은 그대로), ph(buildPhase 의 값), n(이번 턴 도구 수) }.
+// 활동 상자 머리 한 줄의 단계(R33): o = { wait(확인 대기만. 압축 중에도 머리 글은 그대로), ph(buildPhase 의 값), n(이번 턴 도구 수) }.
 // -> { kind: 'wait'|'long'|'quiet'|'work'|'think', n, sec }. 확인 대기가 가장 앞이고, 그다음 오래 걸림·조용함·일하는 중·생각하는 중 순서다
 function actHead(o) {
   const ph = o && o.ph && typeof o.ph === 'object' ? o.ph : {}; const n = o && Number.isInteger(o.n) && o.n > 0 ? o.n : 0;
@@ -1982,7 +1937,7 @@ const api = {
   TALK_ASK_A_MAX, talkDropMarks, mdDropMarks, TALK_PREVIEW_MAX, talkPreview, talkSayLines, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termTrust, termPick, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actMergePast, ACT_PAST_FILE_MAX, ACT_PAST_ITEMS_MAX, actSinceQuestion, actLiveBase,
-  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
+  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, clearedRec, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashSyncedAlias, SLASH_SYNCED_PLUGIN, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,

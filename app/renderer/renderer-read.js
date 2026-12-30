@@ -857,7 +857,6 @@
     }
     if (it.role === 'assistant') {
       const last = idx === readItems.length - 1; const ik = readCurId + ':' + String(it.at);
-      if (last && readRevealing && readRevealing.key === ik && readRevealing.node.parentNode === readList) { readRevealing.skipped = true; return readRevealing.node; } // 짜이는 중인 답변은 끝날 때까지 그 노드를 둔다(끝나면 다시 그린다)
       let sig = ''; // 그림이 든 지난(마지막이 아닌) 답변 항목: 내용이 그대로면 항목을 통째로 화면에 둔다(떼지 않으면 프레임이 다시 실리지 않는다)
       if (!last) {
         sig = readHash(JSON.stringify(it)) + ':' + (typeof lang === 'string' ? lang : '') + ':' + (Array.isArray(it.blocks) ? it.blocks : []).flatMap((b) => (b && Array.isArray(b.parts) ? b.parts : [])).map((q, i) => (Lib.kidAskSame(q, kidAskDups(), it.at) ? i : '')).join(''); // 숨긴 선택지가 바뀌면 다시 그린다(child R21d)
@@ -941,7 +940,6 @@
     for (const k of Array.from(readLiveRoots.keys())) if (!readLiveSurf.some((q) => q.at === k)) readLiveRoots.delete(k);
     putMarks(null); putKids(null);
     if (readQueueOn && readCurId === activeId) { try { frag.push(readQueueEl()); } catch (x) { /* 대기열 표시만 건너뛴다 */ } } // 대기열에 글이 있으면 맨 끝에 그 글과 「지금 바로 보내기」(R42)
-    readRevealSnapNow = readRevealSnap(); // 목록을 고치고 상자를 숨기기 전에 캔버스 자리·물결 시점을 잰다(답변 짜임이 이어받는다, R21)
     const keepSet = new Set(frag); // 통째로 바꾸지 않고 맞춘다: 쓰지 않는 노드만 떼고, 이미 제자리에 있는 노드는 건드리지 않는다(떼었다 붙이면 iframe 이 다시 실린다)
     for (const c of Array.from(readList.children)) if (!keepSet.has(c)) c.remove();
     let cur = readList.firstChild;
@@ -949,11 +947,16 @@
     readMmPrune(); // 이번에 쓰지 않은 그림 상자와 보관 항목을 버린다
     readActRender(false); // 활동 상자를 보일지 다시 정한다(스크롤은 아래 줄이 맞춘다)
     readSurfHold = false; readSurfRefresh(); // 새 기록이 왔다: 보내기 뒤에 끈 단추를 다시 켠다(마지막 답변의 것만)
-    if (hidden) { readRevealCheck(true); return; }
+    const lastA = readItems[readItems.length - 1]; const ansKey = lastA && lastA.role === 'assistant' && Number.isFinite(lastA.at) ? lastA.at : null;
+    const newAns = readAnsId === readCurId && ansKey !== null && ansKey !== readAnsKey; readAnsId = readCurId; readAnsKey = ansKey; // 옮겨 오거나 처음 그릴 때는 막 온 답변이 아니다
+    if (hidden) return;
     readFoldPass();
     if (readDevMmBig && !mmModal && mmBoxes.size > 0) { readDevMmBig = false; const first = mmBoxes.values().next().value; if (first && first.entry.text) mmOpenModal(first.entry.text, first.entry.opener); } // 시험 전용: 첫 그림의 모달을 연다(한 번)
     readBody.scrollTop = near || force ? readBody.scrollHeight : top; // 맨 아래 근처(80px)를 보고 있었으면 새 맨 아래로, 위로 올려 읽는 중이면 그 자리를 지킨다
-    readRevealCheck(false); // 작업 중 캔버스가 보이던 턴의 답변이 막 왔으면 툭 놓지 않고 짜이게 한다
+    if (newAns && !readTail && (near || force) && !readLiveSurf.some((q) => q.at === liveAt)) { // 막 온 답이 화면보다 길면 끝이 아니라 답의 머리에 멈춘다(긴 답은 처음부터 읽게, R32)
+      const ik = readCurId + ':' + String(ansKey); let an = null; for (const n of readList.children) if (n.dataset && n.dataset.ik === ik) an = n;
+      if (an) readBody.scrollTop = Math.min(readBody.scrollTop, Math.max(0, readBody.scrollTop + an.getBoundingClientRect().top - readBody.getBoundingClientRect().top - 8));
+    }
     readForceBottom = false;
     if (readTail) readTailAt = readTailNow();
     if (readDevTop) { const ss = readList.querySelectorAll('.read-surf'); const s = ss[ss.length - 1]; if (s) readBody.scrollTop += s.getBoundingClientRect().top - readBody.getBoundingClientRect().top - 8; } // 시험 전용: 마지막 화면 블록의 위쪽(표지·제목·수치 카드)이 보이게
