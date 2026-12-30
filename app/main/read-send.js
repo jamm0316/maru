@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  talkViewOf, noticeLinesOf, noticeOpenerOf, readCtxOf, readSnapOf, readSendChecked, readSendBusy, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
+  talkViewOf, noticeLinesOf, noticeSayOf, noticeOpenerOf, readCtxOf, readSnapOf, readSendChecked, readSendBusy, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
 });
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_HIER, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wss, reportSum, STATE_DIR, talkFileOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir } = ST;
@@ -48,6 +48,8 @@ function noticeLinesOf(w) {
   if (e.nl === undefined) e.nl = L.noticeTurnLines(e.buf);
   return e.nl;
 }
+// 폰 푸시 본문(mobile R33)
+function noticeSayOf(w) { const e = talkTailOf(w, true); return e && e.buf ? L.noticeTurnSay(e.buf) : null; }
 // 알림 종류(notices R13): 답을 시작한 사용자 기록 { by, at }
 function noticeOpenerOf(w) {
   const e = talkTailOf(w, true);

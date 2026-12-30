@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- Phone notifications now read like messages: the chat name on top, then the start of the answer. Before, they only said that a task was done.
+
 ## [1.11.2] - 2026-12-30
 
 ### Added
