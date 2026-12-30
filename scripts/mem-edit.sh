@@ -57,8 +57,8 @@ if ! pre=$(mem_validate "$MEM" "$before_n"); then
   log "[$f] 기억 폴더 검사 실패 — 건너뜀: $pre"
   say "$(T "기억 폴더 검사에 걸려 고치지 않았습니다: " "The memory folder failed its check, so nothing was changed: ")$pre"; exit 13
 fi
-lhash() { grep -F "($f)" "$1" 2>/dev/null | md5 -q 2>/dev/null; }   # 색인에서 이 기억을 가리키는 줄만의 해시(다른 줄의 변경은 되돌리기를 막지 않는다)
-fhash() { local h; h=$(md5 -q "$1" 2>/dev/null); [ -n "$h" ] && printf '%s' "$h" || printf 'x-%s' "$RANDOM$RANDOM"; }   # 실패하면 무엇과도 맞지 않는 값
+lhash() { grep -F "($f)" "$1" 2>/dev/null | maru_md5 2>/dev/null; }   # 색인에서 이 기억을 가리키는 줄만의 해시(다른 줄의 변경은 되돌리기를 막지 않는다)
+fhash() { local h; h=$(maru_md5 2>/dev/null < "$1"); [ -n "$h" ] && printf '%s' "$h" || printf 'x-%s' "$RANDOM$RANDOM"; }   # 실패하면 무엇과도 맞지 않는 값
 # 바뀐 경로(./이름)를 한 줄씩: 스냅샷 A 와 B 의 차이
 changed_paths() { comm -3 "$TXN.A" "$TXN.B" | sed 's/^[[:space:]]*[0-9a-f]\{32\} //' | sort -u; }
 # 색인 변경이 그 파일을 가리키는 줄에만 있는지: idx_only <옛 색인> <새 색인> <파일>

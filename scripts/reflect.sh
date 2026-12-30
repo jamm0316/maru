@@ -240,7 +240,7 @@ for d in "$STAGE"/*; do
   fi
   f="$d/SKILL.md"
   if [ -L "$f" ] || [ ! -f "$f" ]; then log "[$short] 스킬 제안 '$n' 거부(SKILL.md가 일반 파일 아님)"; continue; fi
-  if [ "$(stat -f %z "$f")" -gt 102400 ]; then log "[$short] 스킬 제안 '$n' 거부(100KB 초과)"; continue; fi
+  if [ "$(maru_fsize "$f")" -gt 102400 ]; then log "[$short] 스킬 제안 '$n' 거부(100KB 초과)"; continue; fi
   # 설치된 스킬과 글자 하나 다르지 않은 제안은 알려도 할 일이 없다: 제안함에 두지 않는다(고친 줄이 있는 수정안만 둔다)
   if [ -f "$SKILLS/$n/SKILL.md" ] && cmp -s "$f" "$SKILLS/$n/SKILL.md"; then log "[$short] 스킬 제안 '$n' 거부(설치된 스킬과 같음)"; continue; fi
   if [ -d "$SKILLS/$n" ]; then exist="이미 있음 — 기존 스킬의 수정 제안"; else exist="없음 — 새 스킬 제안"; fi

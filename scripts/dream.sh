@@ -108,8 +108,9 @@ fi
 # ---- a. Sweep: SessionEnd가 안 울린 세션 회고
 # 일이 필요한 것만 상한에 센다: UUID 이름이 아니거나, 이미 끝까지 처리했거나(state/<sid>.lines),
 # 이미 한 번 시도했거나(state/<sid>.swept) 하면 세지 않고 건너뜀. 오래된 것부터 처리해 시간 창(기본 36시간) 밖으로 밀려나지 않게 한다.
+if maru_bsd; then st_fmt=(-f '%m %N'); else st_fmt=(-c '%Y %n'); fi   # 맥은 BSD stat, 그 밖은 GNU stat(platform R7)
 cands=$(find "$PROJECTS" -maxdepth 2 -name '*.jsonl' -type f -mmin -$((SWEEP_HOURS*60)) -mmin +$IDLE_MIN \
-  -exec stat -f '%m %N' {} + 2>/dev/null | sort -n | cut -d' ' -f2-)
+  -exec stat "${st_fmt[@]}" {} + 2>/dev/null | sort -n | cut -d' ' -f2-)
 found=0; cnt=0; skipped=0
 while IFS= read -r f; do
   [ -n "$f" ] || continue
