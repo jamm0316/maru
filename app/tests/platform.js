@@ -1,7 +1,11 @@
 'use strict';
 // @MX:NOTE 운영체제별 판정(윈도우 지원 1단계) 시험: 기능 켜짐표, 윈도우 claude 찾기·실행 모양, 셸 없이 띄우기, 빌드 설정
 // @MX:SPEC docs/specs/platform.md
-const { assert, L, fs, path, t, srcText, APP_DIR } = require('./helpers');
+const { assert, L, fs, path, t, srcText: rawSrc, APP_DIR } = require('./helpers');
+// 윈도우 checkout 은 줄 끝이 CRLF 일 수 있다(core.autocrlf): 소스 모양 시험은 LF 로 맞춰 본다
+const lf = (x) => x.replace(/\r\n/g, '\n');
+const srcText = (rel) => lf(rawSrc(rel));
+const readSrc = (...a) => lf(fs.readFileSync(path.join(APP_DIR, ...a), 'utf8'));
 
 const UUID = '12345678-1234-4234-8234-123456789abc';
 const EXE = 'C:\\Users\\me\\.local\\bin\\claude.exe';
@@ -64,10 +68,10 @@ t('spawnPty: 윈도우는 셸 없이 winLaunchSpec 로 띄우고, 이어 열기�
 });
 
 t('POSIX 검사 맞추기와 회사 칸·캘린더·새벽 정리 막기는 윈도우에서만(platform R1·R3)', () => {
-  const p = fs.readFileSync(path.join(APP_DIR, 'main', 'platform.js'), 'utf8');
+  const p = readSrc('main', 'platform.js');
   assert.ok(/if \(WIN\) \{\n {2}if \(typeof process\.getuid !== 'function'\) process\.getuid = \(\) => 0;/.test(p));
   assert.ok(/st\.mode &= ~0o022/.test(p));
-  assert.ok(/^require\('\.\/main\/platform'\);/m.test(fs.readFileSync(path.join(APP_DIR, 'main.js'), 'utf8').split("const DIAG = require('./main/diag')")[0]), 'main.js 가 platform 을 가장 먼저 읽는다');
+  assert.ok(/^require\('\.\/main\/platform'\);/m.test(readSrc('main.js').split("const DIAG = require('./main/diag')")[0]), 'main.js 가 platform 을 가장 먼저 읽는다');
   assert.ok(/if \(space && space !== 'me' && !PLAT\.features\(\)\.companySpace\) return \{ ok: false, reason: 'platform' \};/.test(srcText('main/spaces.js')));
   assert.ok(/!PLAT\.features\(\)\.calendar\) \{ calDropAll\(\);/.test(srcText('main/system.js')));
   for (const k of ['platform.noClaude', 'platform.noFork', 'platform.noCompany', 'platform.notHere', 'sp.err.platform']) assert.ok(require('../i18n').STR.ko[k] && require('../i18n').STR.en[k], k);
