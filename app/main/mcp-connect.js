@@ -5,7 +5,7 @@ const { ipcMain, shell, net, app } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const L = require('../lib');
-Object.assign(module.exports, { connectStart, connectState, connectOpen, connectStop }); // 대화 속 연결 카드(connect-card)가 같은 길을 쓴다
+Object.assign(module.exports, { logoFor, connectStart, connectState, connectOpen, connectStop }); // 대화 속 연결 카드(connect-card)가 같은 길을 쓴다
 const ST = require('./state');
 const SYS = require('./system');
 const SP = require('./spaces');

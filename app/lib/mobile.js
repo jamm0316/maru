@@ -111,7 +111,8 @@ const MOBILE_CALLS = {
   'mobile:push-sub': { ws: -1, args: (a) => (a[0] === null ? [null] : mobilePushSubOk(a[0]) ? [mobilePushSubOk(a[0])] : null) }, // 이 폰의 푸시 구독을 적거나(null 이면) 지운다
   'read:ask-answer': { ws: 0, answer: true, args: (a) => { const p = a[1]; if (!p || typeof p !== 'object') return null; if (p.action === 'terminal') return null; return [id64(a[0]), { askId: str(p.askId, 160), action: p.action === 'chat' ? 'chat' : 'answer', picks: picks(p.picks) }]; } },
   'mobile:conn-act': { ws: 0, answer: true, args: (a) => (['go', 'skip', 'stop', 'open', 'resume'].includes(a[2]) ? [id64(a[0]), str(a[1], 64), a[2]] : null), out: (v) => ({ ok: !!v && v.ok === true, reason: str(v && v.reason, 16) }) }, // 맥 창이 필요한 동작은 맥이 다시 거른다(connPhoneActOk)
-  'mobile:conn-rows': { ws: 0, args: (a) => [id64(a[0])], out: (v) => (v && v.ok === true ? { ok: true, mac: (Array.isArray(v.mac) ? v.mac : []).map((x) => ({ k: str(x.k, 16), state: str(x.state, 8) })), svcOk: v.svcOk === true, svc: (Array.isArray(v.svc) ? v.svc : []).slice(0, 60).map((x) => ({ label: str(x.label, 60), state: str(x.state, 8), web: x.via === 'claudeai' })) } : { ok: false }) },
+  'mobile:conn-logo': { ws: 0, args: (a) => [id64(a[0]), str(a[1], 64)], out: (v) => (typeof v === 'string' && v.length <= 100000 && /^data:image\/(png|jpeg|gif|x-icon|vnd\.microsoft\.icon|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '') }, // 연결 카드의 서비스 로고
+  'mobile:conn-rows': { ws: 0, args: (a) => [id64(a[0])], out: (v) => (v && v.ok === true ? { ok: true, mac: (Array.isArray(v.mac) ? v.mac : []).map((x) => ({ k: str(x.k, 16), state: str(x.state, 8) })), svcOk: v.svcOk === true, svc: (Array.isArray(v.svc) ? v.svc : []).slice(0, 60).map((x) => ({ label: str(x.label, 60), state: str(x.state, 8), web: x.web === true })) } : { ok: false }) },
   'read:sask-answer': { ws: 0, answer: true, args: (a) => { const p = a[1]; if (!p || typeof p !== 'object') return null; const v = p.values && typeof p.values === 'object' && !Array.isArray(p.values) ? Object.fromEntries(Object.entries(p.values).slice(0, 4).map(([k, x]) => [String(k).slice(0, 32), String(x).slice(0, 400)])) : {}; return [id64(a[0]), { askId: str(p.askId, 64), action: p.action === 'skip' ? 'skip' : 'answer', values: v }]; } },
 };
 // Tailscale serve 상태(JSON 글)에서 이 포트가 아닌 다른 것이 「/」를 쓰고 있는지
@@ -201,7 +202,7 @@ function mobileEventOut(ch, args, dev, wsSpace) {
 }
 // 작업 공간 목록: 폰에 보일 칸만, 경로·폴더는 빼고(R7) 보일 것만 남긴다
 // 연결 카드(connect-card R9): 종류·이름·걸음만. 주소·서버 이름·계정은 보내지 않는다
-function mobileConn(c) { return c && typeof c === 'object' ? { id: str(c.id, 64), k: str(c.k, 16), label: str(c.label, 40), step: str(c.step, 8), go: c.go === true, web: c.web === true, err: str(c.err, 8), pane: c.pane === true, wait: c.wait === true } : null; }
+function mobileConn(c) { return c && typeof c === 'object' ? { id: str(c.id, 64), k: str(c.k, 16), label: str(c.label, 40), step: str(c.step, 8), go: c.go === true, web: c.web === true, err: str(c.err, 8), pane: c.pane === true, wait: c.wait === true, logo: c.logo === true } : null; }
 function mobileWsView(list, dev, pjName) { // pjName(칸, 열쇠): 사용자가 만든 프로젝트의 이름(R29). 일감(옛 분류)이면 ''
   return (Array.isArray(list) ? list : []).filter((w) => w && mobileSpaceOk(w.space || 'me', dev)).map((w) => ({
     id: id64(w.id), title: str(w.title, 200), space: w.space || 'me', breed: dogBreed(w), // 맥 띠와 같은 규칙으로 정한 강아지(폰은 계산하지 않는다)

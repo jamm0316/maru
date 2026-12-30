@@ -38,7 +38,7 @@ const P = isNode
     require('./lib/platform'))
   : globalThis.MaruLibParts;
 const {
-  CONN_KINDS, CONN_MAC, CONN_SWITCH, CONN_ACTIONS, CONN_ACTS, CONN_ICON, CONN_REQ_MAX_BYTES, CONN_REST_MS, CONN_KEEP_MS, connNameOk, connParseRequest, connSignText, connAnswerJson, connKey, connRestClean, connResting,
+  CONN_KINDS, CONN_MAC, CONN_SWITCH, CONN_ACTIONS, CONN_ACTS, CONN_ICON, CONN_CHECK, CONN_REQ_MAX_BYTES, CONN_REST_MS, CONN_KEEP_MS, connNameOk, connParseRequest, connSignText, connAnswerJson, connKey, connRestClean, connResting,
   connDecide, connNext, connAnswerFor, connNeedsGo, connFindServer, connAutoWord, connBoolWord, connView, connText, connPhoneActOk, connGoText, connIsGo, connRows, connPhoneRows,
   PLACE_NAME_MAX, PLACE_ADDR_MAX, PLACE_TEL_MAX, PLACE_MAX, PLACE_ICON, placeLink, placeFind, placeCardLink, placeWhen, placeWhenText, placeCat, placeText, placeOnly,
   LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView,
@@ -240,7 +240,7 @@ const api = {
   DIAG_KINDS, DIAG_FILE_MAX, DIAG_SAME_MAX, DIAG_HOUR_MAX, DIAG_TEXT_LINES, diagScrub, diagFrames, diagEntry, diagGate, diagParse, diagUnclean, diagStamp, diagName, diagText,
   RECAP_KINDS, RECAP_TYPES, RECAP_BATCH, RECAP_LINES_MAX, RECAP_FILE_MAX, RECAP_ID_RE, RECAP_PILE_MAX, recapPeriod, recapOpenPeriod, recapPrefs, recapMark, recapCta, recapMonthItems, recapMonthTodo, recapStale, recapMonthPrompt, recapMonthParse, RECAP_MONTH_ASK, recapLines, recapSensitive, recapGroups, recapPrompt, recapParse, recapMergeAsk, recapMergePrompt, recapMergeApply, recapNew, validateRecap, recapResume, recapSync, recapEdit, recapType, recapPile, recapView,
   MOBILE_CALLS, mobileGreetList, MOBILE_PAST_MAX, mobileChatName, mobileChatRole, mobileResumeMenu, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_TICKET_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileNeedsMac, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq,
-  CONN_KINDS, CONN_MAC, CONN_SWITCH, CONN_ACTIONS, CONN_ACTS, CONN_ICON, CONN_REQ_MAX_BYTES, CONN_REST_MS, CONN_KEEP_MS, connNameOk, connParseRequest, connSignText, connAnswerJson, connKey, connRestClean, connResting,
+  CONN_KINDS, CONN_MAC, CONN_SWITCH, CONN_ACTIONS, CONN_ACTS, CONN_ICON, CONN_CHECK, CONN_REQ_MAX_BYTES, CONN_REST_MS, CONN_KEEP_MS, connNameOk, connParseRequest, connSignText, connAnswerJson, connKey, connRestClean, connResting,
   connDecide, connNext, connAnswerFor, connNeedsGo, connFindServer, connAutoWord, connBoolWord, connView, connText, connPhoneActOk, connGoText, connIsGo, connRows, connPhoneRows,
   PLACE_NAME_MAX, PLACE_ADDR_MAX, PLACE_TEL_MAX, PLACE_MAX, PLACE_ICON, placeLink, placeFind, placeCardLink, placeWhen, placeWhenText, placeCat, placeText, placeOnly,
   LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView,

@@ -7,7 +7,7 @@ const DRAFT = 'maru.mobile.draft'; // 쓰던 글: 대화마다 따로, 앱을 �
 const CO_ON = 'maru.mobile.coOn'; // 이 폰에 회사 칸이 켜져 있었는지: 맥이 쉬는 중에 열어도 입력창을 보이려고 기억한다
 const TICKET = 'maru.mobile.ticket'; const PAIR_WAIT_MS = 10 * 60 * 1000; // 맥의 「연결」을 기다리는 짝짓기 하나
 let pairRun = null; // 지금 묻고 있는 짝짓기(그만두면 null)
-const BUILD = '1230c'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
+const BUILD = '1230d'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
 const $app = document.getElementById('app');
 // 화면 글(한국어·영어). 폰 언어가 한국어면 한국어, 아니면 영어
 const STR = {
@@ -1090,14 +1090,22 @@ function renderConv() {
 // ---- 연결 카드(connect-card R9): 대화 속에 그린다. claude.ai 연결은 이 폰의 브라우저로 끝내고, 맥 권한은 맥에서 누르게 알린다 ----
 const CN = globalThis.MaruLibParts; const CN_URL = 'https://claude.ai/customize/connectors';
 const connIc = (k) => svg((CN.CONN_ICON[k] || CN.CONN_ICON.connector).map((d) => ['path', { d }]));
+const cnLogos = new Map(); // 카드 id -> data URL | ''
+function connTile(w, c, name) { // 서비스는 로고, 못 받으면 첫 글자. 맥 권한은 선 그림
+  const b = el('div', 'cn-tile'); b.setAttribute('aria-hidden', 'true'); const plain = () => { if (c.k === 'connector') b.replaceChildren(el('span', '', [...name][0] || '')); else b.replaceChildren(connIc(c.k)); };
+  plain(); if (!c.logo) return b;
+  if (!cnLogos.has(c.id)) { if (cnLogos.size > 30) cnLogos.clear(); cnLogos.set(c.id, ''); call('mobile:conn-logo', w.id, c.id).then((u) => { if (u) { cnLogos.set(c.id, u); st.dirty = true; render(); } }, () => setTimeout(() => cnLogos.delete(c.id), 5000)); } // 연결이 끊겨 못 받은 것은 잠시 뒤 다시 받는다
+  const u = cnLogos.get(c.id); if (u) { const m = el('img'); m.alt = ''; m.onerror = plain; m.src = u; b.replaceChildren(m); }
+  return b;
+}
 function connCard(w) {
-  const c = w.conn; const t = CN.connText(c, LANG, true); const g = el('div', 'g'); const wait = c.step === 'ask' || c.step === 'no';
-  const box = el('div', 'conn' + (t.line ? ' line' : '') + (wait ? ' wait' : '')); box.setAttribute('role', 'group'); box.setAttribute('aria-label', t.name);
+  const c = w.conn; const t = CN.connText(c, LANG, true); const g = el('div', 'g');
+  const box = el('div', 'conn' + (c.step === 'ask' || c.step === 'no' ? ' wait' : '')); box.setAttribute('role', 'group'); box.setAttribute('aria-label', t.name);
   const btn = (b, pri) => { const x = el('button', 'cbtn' + (pri ? ' pri' : ''), b.label); x.disabled = !!st.cnBusy; x.onclick = () => connDo(w.id, c, b.act); return x; };
-  const h = el('div', 'cn-t'); if (t.spin) h.appendChild(el('i', 'cn-spin')); if (t.line && !t.spin) h.appendChild(connIc(c.k)); h.appendChild(el('span', '', t.title));
-  if (!t.line) { const k = el('div', 'cn-k'); k.append(connIc(c.k), el('span', '', t.name)); box.appendChild(k); }
-  box.appendChild(h); if (t.desc) box.appendChild(el('div', 'cn-d', t.desc));
-  if (t.sec) box.appendChild(btn(t.sec, false)); if (t.pri) box.appendChild(btn(t.pri, true));
+  const top = el('div', 'cn-top'); const x = el('div', 'cn-x'); x.append(el('div', 'cn-t', t.name), el('div', 'cn-d', t.desc)); top.append(connTile(w, c, t.name), x);
+  if (t.mark) { const m = el('div', 'cn-ok' + (t.mark === 'spin' ? ' run' : '')); m.setAttribute('aria-hidden', 'true'); m.appendChild(t.mark === 'spin' ? el('i', 'cn-spin') : svg(CN.CONN_CHECK.map((d) => ['path', { d }]))); top.appendChild(m); }
+  if (t.side) top.appendChild(btn(t.side, false)); box.appendChild(top);
+  if (t.pri || t.sec) { const b = el('div', 'cn-b'); if (t.sec) b.appendChild(btn(t.sec, false)); if (t.pri) b.appendChild(btn(t.pri, true)); box.appendChild(b); }
   g.appendChild(box); return g;
 }
 async function connDo(id, c, a) {
