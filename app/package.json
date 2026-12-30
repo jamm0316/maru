@@ -96,7 +96,13 @@
           ]
         }
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "native/win/jq.exe",
+          "to": "payload/win/jq.exe"
+        }
+      ]
     },
     "nsis": {
       "oneClick": true,

@@ -138,3 +138,27 @@ t('셸 도구: 크기·해시·시각을 운영체제에 맞는 도구로 읽고
   fs.rmSync(tmp, { recursive: true, force: true });
   assert.deepStrictEqual(out.slice(0, 5), ['3', '764efa883dda1e11db47671c4a3bbd9e', '764efa883dda1e11db47671c4a3bbd9e ./a.md', '0', 'win']);
 });
+
+t('winBashCandidates: Claude Code 변수 → Program Files → LocalAppData → PATH 의 git 옆, WSL bash 는 뺀다(platform R9)', () => {
+  const c = L.winBashCandidates({ envPath: 'D:\\Tools\\Git\\bin\\bash.exe', programFiles: 'C:\\Program Files', programFilesX86: 'C:\\Program Files (x86)', localAppData: 'C:\\Users\\u\\AppData\\Local', pathStr: 'C:\\Windows\\System32;E:\\Git\\cmd;F:\\Git\\usr\\bin\\' });
+  assert.deepStrictEqual(c, ['D:\\Tools\\Git\\bin\\bash.exe', 'C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe', 'C:\\Users\\u\\AppData\\Local\\Programs\\Git\\bin\\bash.exe', 'E:\\Git\\bin\\bash.exe', 'F:\\Git\\usr\\bin\\bash.exe']);
+  assert.deepStrictEqual(L.winBashCandidates({ envPath: 'C:\\Windows\\System32\\bash.exe' }), []);
+  assert.deepStrictEqual(L.winBashCandidates({ envPath: 'C:\\x\\evil.exe', pathStr: 'relative\\Git\\cmd' }), []);
+  assert.deepStrictEqual(L.winBashCandidates({}), []);
+  assert.deepStrictEqual(L.winBashCandidates({ envPath: 'C:/Program Files/Git/bin/bash.exe' }), ['C:\\Program Files\\Git\\bin\\bash.exe']);
+});
+
+t('윈도우 설치: bash 는 PLAT.bashBin, install.sh 는 윈도우를 받고 launchd 를 건너뛰며, jq.exe 를 싣는다(platform R9)', () => {
+  const root = path.join(APP_DIR, '..');
+  for (const f of ['main/system.js', 'main/spaces.js', 'main/inbox-setup.js']) assert.ok(!/['"]\/bin\/bash['"], \[/.test(readSrc(f).replace(/bashBin\(\) \|\| '\/bin\/bash'/g, '')), f);
+  const inst = lf(fs.readFileSync(path.join(root, 'install.sh'), 'utf8'));
+  assert.ok(/\{ \[ "\$\(uname\)" = Darwin \] \|\| maru_is_win; \}/.test(inst));
+  assert.ok(/if maru_is_win; then echo .*\nelse\nclaude_path_note\ninstall_launchd /.test(inst));
+  const lib = lf(fs.readFileSync(path.join(root, 'scripts', 'lib.sh'), 'utf8'));
+  assert.ok(/if maru_is_win && \[ -d "\$MARU_HOME\/win" \]; then .*PATH="\$MARU_HOME\/win:\$PATH"/.test(lib));
+  const pkg = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).build;
+  assert.deepStrictEqual(pkg.win.extraResources, [{ from: 'native/win/jq.exe', to: 'payload/win/jq.exe' }]);
+  const { JQ_URL, JQ_SHA256 } = require('../tools/win-prep');
+  assert.ok(/^https:\/\/github\.com\/jqlang\/jq\/releases\/download\/jq-[\d.]+\/jq-windows-amd64\.exe$/.test(JQ_URL) && /^[0-9a-f]{64}$/.test(JQ_SHA256));
+  assert.ok(/stripDev\(fs\.readFileSync\(f, 'utf8'\)\)\); \} \/\/ 맥과 같이/.test(readSrc('tools', 'after-pack.js')));
+});

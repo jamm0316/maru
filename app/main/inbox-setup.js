@@ -647,7 +647,7 @@ function memScript(space, mode, f, input, o = {}) { // o: { script, env }
     const fin = (code) => { if (done) return; done = true; clearTimeout(timer); try { if (code === -1 && child && child.pid) process.kill(-child.pid, 'SIGTERM'); } catch { /* 끝남 */ } resolve({ code, last: out.split('\n').map((s) => s.trim()).filter(Boolean).pop() || '' }); }; // 묶음째 TERM: 모델도 멈추고 스크립트의 EXIT 가 되돌린다
     const timer = setTimeout(() => fin(-1), MEMEDIT_TIMEOUT_MS);
     try {
-      child = require('child_process').spawn('/bin/bash', [path.join(ROOT, 'scripts', o.script || 'mem-edit.sh'), mode, f], { cwd: os.homedir(), stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true, ST.spaceVarsOf(space)), ...(o.env || {}) }, detached: true });
+      child = require('child_process').spawn(require('./platform').bashBin() || '/bin/bash', [path.join(ROOT, 'scripts', o.script || 'mem-edit.sh'), mode, f], { cwd: os.homedir(), stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true, ST.spaceVarsOf(space)), ...(o.env || {}) }, detached: true });
       child.stdout.on('data', (d) => { if (out.length < 8192) out += d.toString('utf8'); });
       child.on('error', () => fin(-2)); child.on('close', (c) => fin(c));
       child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });

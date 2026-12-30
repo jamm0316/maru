@@ -54,6 +54,24 @@ function winClaudeCandidates({ home, appData, localAppData, pathStr }) {
   return [...new Set(out.filter(winPathOk))];
 }
 
+// 윈도우의 Git Bash(bash.exe) 후보. Claude Code 와 같은 변수(CLAUDE_CODE_GIT_BASH_PATH)를 먼저 보고, 기본 설치 자리, PATH 의 git.exe 옆 순서.
+// System32\bash.exe(WSL)는 넣지 않는다: 리눅스 쪽에서 돌아 윈도우 경로·도구를 못 본다(platform R9)
+function winBashCandidates({ envPath, programFiles, programFilesX86, localAppData, pathStr }) {
+  const win = (...a) => a.join('\\').replace(/\\{2,}/g, '\\');
+  const out = [];
+  const ep = typeof envPath === 'string' ? envPath.replace(/\//g, '\\') : envPath; // C:/…/bash.exe 도 받는다
+  if (winPathOk(ep) && /\\bash\.exe$/i.test(ep)) out.push(ep);
+  for (const pf of [programFiles, programFilesX86]) if (winPathOk(pf)) out.push(win(pf, 'Git', 'bin', 'bash.exe'));
+  if (winPathOk(localAppData)) out.push(win(localAppData, 'Programs', 'Git', 'bin', 'bash.exe'));
+  for (const d of String(pathStr || '').split(';')) {
+    const x = d.trim().replace(/\\+$/, '');
+    if (!winPathOk(x + '\\') || /\\system32$/i.test(x)) continue;
+    if (/\\(cmd|mingw64\\bin)$/i.test(x)) out.push(win(x.replace(/\\(cmd|mingw64\\bin)$/i, ''), 'bin', 'bash.exe'));
+    else if (/\\Git\\(usr\\)?bin$/i.test(x)) out.push(win(x, 'bash.exe'));
+  }
+  return [...new Set(out.filter((c) => winPathOk(c) && !/\\system32\\/i.test(c)))];
+}
+
 // @MX:ANCHOR [platform-win-launch] 윈도우에서 셸 없이 claude 를 띄우는 실행 모양(platform R2)
 // @MX:SPEC docs/specs/platform.md
 // 맥의 claudeLaunchCommand 와 같은 인자 규칙(--resume·--session-id 는 함께 쓰지 않는다, pick 은 다른 id 와 함께 쓰지 않는다). 갈래(fork)는 쓰기 막기 훅을 붙이는 래퍼가 있어야 해서 윈도우에선 거절한다.
@@ -82,7 +100,7 @@ function winChildPath({ current, claudeBin }) {
   return parts.join(';');
 }
 
-const api = { PLATFORMS, platformFeatures, platformOfUA, modText, isModEvent, isModKeyName, winPathOk, winClaudeCandidates, winLaunchSpec, winChildPath };
+const api = { PLATFORMS, platformFeatures, platformOfUA, modText, isModEvent, isModKeyName, winBashCandidates, winPathOk, winClaudeCandidates, winLaunchSpec, winChildPath };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

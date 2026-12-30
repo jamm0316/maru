@@ -1001,7 +1001,7 @@ t('memories:edit/undo: 보낸 창 확인, slug 는 목록과 대조, 스크립�
   assert.ok(/ipcMain\.handle\('memories:undo', \(e, slug\) => \(SYS\.fromMain\(e\)/.test(h));
   assert.ok(h.includes("cur.items.some((m) => m.slug === slug)"), 'slug 는 main 의 기억 목록에 있어야 한다');
   assert.ok(h.includes("/^[a-z0-9][a-z0-9_-]{0,79}$/"), 'slug 이름 규칙');
-  assert.ok(h.includes("spawn('/bin/bash', [path.join(ROOT, 'scripts', o.script || 'mem-edit.sh'), mode, f]"), '셸 문자열 없이 고정 argv');
+  assert.ok(h.includes("spawn(require('./platform').bashBin() || '/bin/bash', [path.join(ROOT, 'scripts', o.script || 'mem-edit.sh'), mode, f]"), '셸 문자열 없이 고정 argv');
   assert.ok(h.includes('if (memEditBusy) return'), '한 번에 하나');
   assert.ok(h.includes('t.length > 2000'), '지시 길이 상한');
   const pre = srcText('preload.js');

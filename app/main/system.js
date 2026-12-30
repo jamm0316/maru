@@ -323,9 +323,10 @@ const installSh = () => (ROOT ? path.join(ROOT, 'install.sh') : null);
 async function previewInstall() {
   if (!ROOT || !isFileSafe(installSh())) return { ok: false, reason: 'noInstall' };
   if (installBusy) return { ok: false, reason: 'busy' };
+  if (!PLAT.bashBin()) return { ok: false, reason: 'failed', output: WS.tr('platform.noBash') }; // 윈도우에 Git Bash 가 없음(platform R9)
   installBusy = true;
   try {
-    const r = await exec('/bin/bash', [installSh(), '--dry-run'], { timeout: 60000, maxBuffer: 1 << 20, env: await installEnv() });
+    const r = await exec(PLAT.bashBin(), [installSh(), '--dry-run'], { timeout: 60000, maxBuffer: 1 << 20, env: await installEnv() });
     const output = L.cleanBlock(r.stdout + (r.stderr ? '\n' + r.stderr : ''));
     if (r.err) { installPreviewAt = 0; installPreviewHash = null; return { ok: false, reason: 'failed', output }; }
     installPreviewAt = Date.now(); installPreviewHash = hashInstall(); installPreviewCount = L.parseInstallSections(r.stdout).length;
@@ -346,7 +347,7 @@ async function runInstall() {
     if (ans.response !== 0) return { ok: false, reason: 'cancelled' };
     const env = await installEnv(); // await 는 해시 확인 전에 끝낸다(확인과 실행 사이에 끼지 않게)
     if (hashInstall() !== want) return { ok: false, reason: 'changed' };
-    const r = await exec('/bin/bash', [installSh()], { timeout: 120000, maxBuffer: 1 << 20, env });
+    const r = await exec(PLAT.bashBin() || '/bin/bash', [installSh()], { timeout: 120000, maxBuffer: 1 << 20, env });
     if (!r.err && S.setupState) INBOX.saveSetup({ connect: 'done' }); // 연결이 끝났음을 기록한다(첫 설정 상태)
     return { ok: !r.err, output: L.cleanBlock(r.stdout + (r.stderr ? '\n' + r.stderr : '')) };
   } finally { installBusy = false; }
