@@ -88,6 +88,28 @@ t('빌드 설정: 윈도우 nsis x64, node-pty 판은 운영체제마다 다른 
   assert.ok(/ctx\.electronPlatformName === 'win32'/.test(fs.readFileSync(path.join(APP_DIR, 'tools', 'after-pack.js'), 'utf8')));
 });
 
+t('modText·isModEvent: 맥은 ⌘ 그대로, 그 밖은 Ctrl+ 로 그리고 ctrlKey 로 판정한다(platform R6)', () => {
+  assert.strictEqual(L.platformOfUA('MacIntel'), 'darwin'); assert.strictEqual(L.platformOfUA('Win32'), 'win32'); assert.strictEqual(L.platformOfUA('Linux x86_64'), 'linux'); assert.strictEqual(L.platformOfUA(undefined), 'linux');
+  assert.strictEqual(L.modText('⌘Enter 로 보냅니다', 'darwin'), '⌘Enter 로 보냅니다');
+  assert.strictEqual(L.modText('⌘Enter 로 보냅니다', 'win32'), 'Ctrl+Enter 로 보냅니다');
+  assert.strictEqual(L.modText('⇧⌘G 이전', 'win32'), 'Ctrl+Shift+G 이전');
+  assert.strictEqual(L.modText('⌘1', 'linux'), 'Ctrl+1');
+  assert.strictEqual(L.modText('⌘+ 와 ⌘−', 'win32'), 'Ctrl+= 와 Ctrl+−'); assert.strictEqual(L.platformOfUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'win32');
+  assert.strictEqual(L.modText('글자', 'win32'), '글자'); assert.strictEqual(L.modText(null, 'win32'), null);
+  assert.ok(L.isModEvent({ metaKey: true }, 'darwin') && !L.isModEvent({ ctrlKey: true }, 'darwin'));
+  assert.ok(L.isModEvent({ ctrlKey: true }, 'win32') && !L.isModEvent({ metaKey: true }, 'win32') && !L.isModEvent(null, 'win32'));
+  assert.ok(L.isModKeyName('Meta', 'darwin') && L.isModKeyName('Control', 'win32') && !L.isModKeyName('Meta', 'win32'));
+});
+
+t('렌더러: 문구 함수 T 가 modText 로 ⌘ 를 바꾸고, ⌘ 힌트·프로젝트 저장 단축키도 운영체제를 본다(platform R6)', () => {
+  const rd = srcText('renderer/renderer.js');
+  assert.ok(/const PLATFORM = Lib\.platformOfUA\(navigator\.platform \|\| navigator\.userAgent\);/.test(rd));
+  assert.ok(/const T = \(key, params\) => Lib\.modText\(I18N\.t\(lang, key, params\), PLATFORM\);/.test(rd));
+  assert.ok(/Lib\.isModKeyName\(e\.key, PLATFORM\) \|\| Lib\.isModEvent\(e, PLATFORM\)\) setMod\(true\)/.test(rd));
+  assert.ok(/function kbdHint\(n\) \{ const k = el\('span', 'kbd', Lib\.modText\('⌘' \+ n, PLATFORM\)\);/.test(rd));
+  assert.ok(/e\.key === 'Enter' && Lib\.isModEvent\(e, PLATFORM\) && !e\.isComposing/.test(rd));
+});
+
 t('묶음 파일 검사: 개발용 파일과 다른 운영체제의 node-pty 판을 찾아낸다(platform R4)', () => {
   const { strayFiles } = require('../tools/check-files');
   const files = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).build.files;

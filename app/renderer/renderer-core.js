@@ -29,7 +29,8 @@
   let version = '';
   // @MX:ANCHOR [ui-render-t] 렌더러 쪽 문구 함수
   // @MX:SPEC docs/specs/ui-theme.md
-  const T = (key, params) => I18N.t(lang, key, params);
+  const PLATFORM = Lib.platformOfUA(navigator.platform || navigator.userAgent); // 운영체제(platform R6): ⌘ 표시·단축키를 맞춘다
+  const T = (key, params) => Lib.modText(I18N.t(lang, key, params), PLATFORM); // 맥이 아니면 ⌘ 를 Ctrl+ 로
 
   // ---- 모달 관리: 열려 있는 동안 .app 은 inert(키 입력·포커스 불가), 터미널 stdin 도 막는다 ----
   const modals = []; // [{ el, prev, closable(), close() }]

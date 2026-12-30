@@ -7,6 +7,7 @@
 - R3. 윈도우에서는 `main/platform.js` 가 가장 먼저 읽혀 POSIX 소유자·권한 검사를 맞춘다: `process.getuid` 가 없으면 0 을 내게 하고(윈도우 stat 의 uid 와 같다), fs 의 stat 결과에서 그룹·남 쓰기 비트(0o022)를 지운다. 윈도우 권한은 ACL 이 정하고 Node 가 지어낸 mode 는 뜻이 없다. 맥·리눅스에서는 아무것도 바꾸지 않는다.
 - R4. 빌드: 맥은 `npm run dist`(dmg arm64), 윈도우는 `npm run dist:win`(nsis x64). node-pty 의 판은 운영체제마다 다른 쪽을 뺀다(맥 번들은 win32, 윈도우 번들은 darwin). 그래서 빌드는 그 운영체제에서 한다. 넣을 파일은 공통 `build.files` 한 곳에만 적는다(운영체제별 `files` 에 빼기 규칙만 두면 모든 파일이 들어간다). `tools/check-files.js` 가 묶음에 다른 파일이 있으면 빌드를 실패시킨다. postinstall 은 셸 문법 없이 `tools/postinstall.js` 로 돈다. 윈도우 afterPack 은 서명하지 않고 `payload/VERSION` 만 쓴다.
 - R5. 회사 칸을 윈도우에서 띄우거나 등록하려 하면 `reason: 'platform'` 으로 거절하고 까닭을 화면 문구로 보인다. 개인 계정으로 대신 띄우지 않는다.
+- R6. 문구는 맥 기준(⌘)으로 쓴다. 렌더러는 `platformOfUA(navigator.platform)` 로 운영체제를 읽고, 맥이 아니면 문구 함수 `T` 가 `modText` 로 `⇧⌘` → `Ctrl+Shift+`, `⌘` → `Ctrl+` 로 바꿔 그린다. 띠의 숫자 힌트(`kbdHint`)도 같다. 단축키 판정(띠 힌트 켜기, 프로젝트 고치기 저장)은 맥이 metaKey, 그 밖은 ctrlKey(`isModEvent`, `isModKeyName`). 메뉴 단축키는 이미 `CmdOrCtrl` 이다. 터미널 안 ⌘←·⌘⌫ 같은 맥 줄 편집 매핑은 그대로 둔다(윈도우는 셸이 Ctrl 을 직접 받는다).
 
 ## 흐름
 1. `main.js` 가 `main/platform.js` 를 맨 먼저 읽는다(윈도우면 R3 맞춤).
@@ -21,6 +22,7 @@
 | platform-features | app/lib/platform.js | `function platformFeatures(` | 운영체제별 기능 켜짐표 |
 | platform-win-launch | app/lib/platform.js | `function winLaunchSpec(` | 윈도우에서 셸 없이 claude 실행 모양 |
 | platform-win-posix-shim | app/main/platform.js | `if (WIN) {` | 윈도우 소유자·권한 검사 맞춤 |
+| platform-mod-key | app/lib/platform.js | `function modText(` | ⌘ 표시를 Ctrl+ 로, 단축키 판정 |
 
 ## 파일과 데이터
 - `app/lib/platform.js`(순수 함수), `app/main/platform.js`(맞춤·claude 찾기), `app/tools/postinstall.js`, `app/tools/win-prep.js`(맥 전용 캘린더 도우미 자리에 빈 파일).
@@ -32,4 +34,4 @@
 
 ## 이력
 - 2026-12-21 윈도우 지원 검토(노션 문서 DB 「윈도우 지원 검토안」), 2026-12-30 사용자 「1단계부터 해봐」.
-- 남은 1단계 일: ⌘ 단축키·표시를 Ctrl 로, 훅·scripts 의 맥 전용 문법(`stat -f`, `date -j`)과 도구 경로, python·Git Bash 찾기, 관리형 홈 풀기, 트레이 아이콘.
+- 남은 1단계 일: 훅·scripts 의 맥 전용 문법(`stat -f`, `date -j`)과 도구 경로, python·Git Bash 찾기, 관리형 홈 풀기, 트레이 아이콘.
