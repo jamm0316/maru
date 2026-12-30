@@ -1,0 +1,35 @@
+name: Windows installer
+
+# 시험용 윈도우 설치 파일(nsis, 서명 없음)을 만들어 실행 결과의 Artifacts 에 올린다(platform R4).
+# 손으로만 돌린다(Actions 의 Run workflow 또는 API 의 workflow_dispatch). 공개 배포가 아니다.
+# node-pty 는 빌드하는 운영체제의 판을 고르므로 윈도우 실행기에서 만든다.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Platform tests
+        run: node tests/platform-only.js
+      - name: Install dependencies (rebuilds node-pty)
+        run: npm ci
+      - name: Build the installer
+        run: node tools/win-prep.js && npx electron-builder --win nsis --x64 --publish never && node tools/check-files.js dist/win-unpacked/resources/app.asar win32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maru-windows-${{ github.sha }}
+          path: app/dist/*.exe
+          if-no-files-found: error
+          retention-days: 14
