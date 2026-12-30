@@ -302,14 +302,14 @@ t('폰 화면 블록: 아이콘 이름이 맥과 같고 띠의 덧붙임·접힌
 t('폰 누름과 보내기: 거절은 알리고 다시 보내며, 누르면 색이 바뀌고, 두 번 눌러 확대되지 않는다(소스 점검, mobile R21)', () => {
   const fs = require('fs'); const path = require('path'); const m = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'mobile', 'm.js'), 'utf8'); const css = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'mobile', 'm.css'), 'utf8');
   assert.ok(/function toast\([^\n]*document\.body\.appendChild/.test(m), '알림은 다시 그려도 남는 자리에 둔다');
-  assert.ok(m.includes("const SEND_AGAIN = ['settling', 'rate'];"), '아무것도 쓰지 않은 거절만 다시 보낸다');
-  const send = m.slice(m.indexOf('async function sendText('), m.indexOf('async function stopWork(')); assert.ok(send.indexOf("call('ws:activate', id)") > 0 && send.indexOf("call('ws:activate', id)") < send.indexOf("call('read:send'"), '보내기 전에 늘 작업 공간을 맞춘다');
+  assert.ok(m.includes("const SEND_AGAIN = ['settling', 'rate', 'waking'];"), '아무것도 쓰지 않은 거절만 다시 보낸다');
+  const send = m.slice(m.indexOf('async function sendText('), m.indexOf('async function stopWork(')); assert.ok(send.indexOf('await reach(id, t0)') > 0 && send.indexOf('await reach(id, t0)') < send.indexOf("call('read:send'"), '보내기 전에 늘 작업 공간을 맞춘다');
   // 기다리는 까닭(R30): 금방 가면 조용하고, 첫 말은 막 연 대화가 아니어도 오래 기다린다
   const cut = (a, b) => m.slice(m.indexOf(a), m.indexOf(b, m.indexOf(a))); const S = { talkFor: 'w', talk: [] };
   const n = new Function('st', 'T', cut('const NOTE_MS', 'function noteSync(') + cut('const isFirst', '\n') + '\nreturn { pendNote, isFirst };')(S, (k) => k);
   assert.deepStrictEqual([500, 2000, 11000].map((d) => n.pendNote({ at: 0, first: true, okAt: 0 }, d)), ['', 'pdFirst', 'pdLong']); assert.deepStrictEqual([n.pendNote({ at: 0, okAt: 0 }, 2000), n.pendNote({ at: 0, okAt: 1 }, 2000)], ['pdSend', '']);
   assert.ok(n.isFirst('w') && !n.isFirst('x')); S.talk.push({ role: 'user', at: 1 }); assert.ok(!n.isFirst('w'));
-  assert.ok(/const limit = first \? YOUNG_MS : SEND_AGAIN_MS/.test(send), '첫 말은 6초 만에 포기하지 않는다');
+  assert.ok(/let limit = first \? YOUNG_MS : SEND_AGAIN_MS/.test(send), '첫 말은 6초 만에 포기하지 않는다');
   assert.ok(/touch-action:manipulation/.test(css) && /\.send\.press\{background:var\(--gold\)/.test(css) && /\.toast\{position:fixed/.test(css));
   // 보내는 중인 글은 저장해 두고, 기록에 오른 말만 임시 말풍선을 거둔다
   const st = { drafts: new Map([['a', '이어 쓴 글']]), pends: [{ id: 'w', dk: 'a', text: '보내는 글', since: 5, okAt: 0 }], talkFor: 'w', talk: [], cur: 'w' }; const store = {};
@@ -318,6 +318,30 @@ t('폰 누름과 보내기: 거절은 알리고 다시 보내며, 누르면 색�
   f.saveDrafts(); assert.deepStrictEqual(JSON.parse(store.d), { a: '보내는 글\n이어 쓴 글' }); st.pends[0].okAt = 1; f.saveDrafts(); assert.deepStrictEqual(JSON.parse(store.d), { a: '이어 쓴 글' });
   st.talk = [{ role: 'user', at: 4, text: '보내는 글' }, { role: 'user', at: 9, sys: true, text: '보내는 글' }, { role: 'user', at: 8, text: '다른 말' }]; assert.strictEqual(f.pendOn().length, 1, '옛 말·알림·다른 말로는 거두지 않는다');
   st.talk.push({ role: 'user', at: 10, text: '보내는  글' }); assert.strictEqual(f.pendOn().length, 0);
+});
+ta('오랜만에 연 대화: 한 번 누르면 켜질 때까지 기다렸다 보낸다(mobile R34)', async () => {
+  const s = (o) => ({ hasTerm: true, exited: false, startedAt: 1e6, now: 1e6 + 5000, ...o });
+  assert.ok(L.sendWaking('nosession', s({ hasTerm: false })) && L.sendWaking('first-screen', s()) && L.sendWaking('img-nosession', s()));
+  assert.ok(!L.sendWaking('nosession', s({ now: 1e6 + 60000 })) && !L.sendWaking('nosession', s({ hasTerm: false, exited: true })) && !L.sendWaking('nosession', s({ hasTerm: false, unavailable: true })), '오래 켜져 있던 것과 끝난 세션은 바로 알린다');
+  for (const r of ['waiting', 'invalid', 'busy-unsent', 'force-cleared', 'img-unsent', 'macbox', undefined]) assert.ok(!L.sendWaking(r, s()), String(r));
+  const m = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'mobile', 'm.js'), 'utf8');
+  const run = async (answer) => { // answer(이름, 몇 번째) -> 값, 던지면 그 부름이 실패한다
+    const log = []; const toasts = []; const n = {}; const talk = [{ role: 'user', at: 1, text: '옛 말' }, { role: 'assistant', at: 2, text: '옛 답' }];
+    const st = { cur: 'w', key: 'k', busy: false, atts: [], pends: [], drafts: new Map(), talkFor: 'w', talk, young: null };
+    const call = async (name, a) => { n[name] = (n[name] || 0) + 1; const v = await answer(name, n[name]); log.push(name); if (name === 'read:send' && v && v.ok) talk.push({ role: 'user', at: 9, text: a.text }); return v; };
+    const env = { st, call, T: (k) => k, toast: (x) => toasts.push(x), greetOpen: () => null, myAtts: () => [], G: {}, draftKey: () => 'w', onLead: () => false, setDraft: (v, k) => (v ? st.drafts.set(k, v) : st.drafts.delete(k)), revealStop() {}, render() {}, saveDrafts() {}, pollLater() {}, refresh() {}, loadTalk: async () => {}, askResume: () => log.push('askResume'), curBusy: () => false, document: { querySelectorAll: () => [] }, setTimeout: (f, ms) => (ms < 1100 ? setImmediate(f) : 0) };
+    const go = new Function(...Object.keys(env), m.slice(m.indexOf('const SEND_AGAIN ='), m.indexOf('async function stopWork(')) + 'return sendText;')(...Object.values(env));
+    await go('안녕'); return { log, toasts, n, left: st.drafts.get('w') || '', busy: st.busy, note: st.pends[0] && st.pends[0].wake };
+  };
+  const a = await run((name, i) => (name === 'read:send' ? (i <= 3 ? { ok: false, reason: 'waking' } : { ok: true }) : null));
+  assert.deepStrictEqual([a.n['read:send'], a.toasts, a.left, a.busy, a.note], [4, [], '', false, true], '켜지는 동안의 거절은 알리지 않고 이어서 보낸다');
+  const b = await run((name, i) => { if (name === 'ws:activate' && i <= 2) throw new TypeError('Load failed'); return name === 'read:send' ? { ok: true } : null; });
+  assert.deepStrictEqual([b.n['ws:activate'], b.n['read:send'], b.toasts, b.left], [3, 1, [], ''], '망이 붙기 전의 실패는 글을 싣기 전에 되풀이한다');
+  const c = await run((name) => { if (name === 'read:send') throw new TypeError('Load failed'); return null; });
+  assert.deepStrictEqual([c.n['read:send'], c.toasts, c.left], [1, ['sendUnsure'], '안녕'], '글을 실은 부름은 되풀이하지 않는다(두 번 들어가지 않게)');
+  const d = await run((name) => (name === 'read:send' ? { ok: false, reason: 'waking' } : name === 'mobile:perm' ? { kind: 'resume' } : null));
+  assert.deepStrictEqual([d.n['read:send'], d.toasts, d.left, d.log.includes('askResume')], [4, ['noWait'], '안녕', true], '이어 열기 질문이 뜨면 글을 돌려주고 질문을 보인다');
+  const x = await run((name) => { if (name === 'ws:activate') throw new Error('not-allowed'); return null; }); assert.deepStrictEqual([x.n['ws:activate'], x.n['read:send'], x.toasts], [1, undefined, ['sendFail']]);
 });
 t('폰 말풍선: 붙여넣은 글·답글·그림 표지를 맥과 같은 규칙으로 갈라 보낸다(mobile R22)', () => {
   const f = (text, more) => L.mobileCallOut('talk:get', { key: 'k', items: [{ role: 'user', at: 1, text, ...more }] }).items[0];
@@ -356,7 +380,7 @@ t('끊긴 턴 뒤·/clear 뒤에도 말이 보내진다: 옛 busy 기록이 되�
     fs.mkdirSync(path.join(home, 'scripts')); fs.mkdirSync(path.join(home, 'data')); fs.writeFileSync(path.join(home, 'CLAUDE.md'), 'x'); fs.writeFileSync(path.join(home, 'scripts', 'maru-status.sh'), 'x');
     const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'stale-busy-run.js')], { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH, HOME: home, MARU_HOME: home } });
     const m = /RESULT (.*)/.exec(r.stdout || ''); assert.ok(m, (r.stdout || '') + (r.stderr || '').slice(0, 600));
-    assert.deepStrictEqual(JSON.parse(m[1]), [['stopped', 'idle', 'sent', 1], ['clear', 'idle', 'sent', 1], ['filled', 'idle', 'sent', 1], ['slash', 'idle', 'sent', 1], ['waiting', 'waiting', 'waiting', 0], ['working', 'idle', 'busy', 0], ['revive', 'idle', 'sent', 1]]);
+    assert.deepStrictEqual(JSON.parse(m[1]), [['stopped', 'idle', 'sent', 1], ['clear', 'idle', 'sent', 1], ['filled', 'idle', 'sent', 1], ['slash', 'idle', 'sent', 1], ['waiting', 'waiting', 'waiting', 0], ['working', 'idle', 'busy', 0], ['revive', 'idle', 'sent', 1], ['asleep', 'pending', 'waking', 0], ['ended', 'exited', 'nosession', 0]]);
     const log = fs.readFileSync(path.join(home, 'data', 'logs', 'read-send.log'), 'utf8'); assert.ok(/ waiting why=mac/.test(log) && !log.includes('안녕하세요'), '까닭만 남기고 글은 적지 않는다');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
   const rec = { state: 'busy', atMs: 1e6 }; const s = (source, at) => ({ source, at, sid: 'abcdef12-3456' });
