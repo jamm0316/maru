@@ -26,6 +26,8 @@ exports.default = async function afterPack(ctx) {
     const wdir = path.join(ctx.appOutDir, 'resources', 'payload');
     fs.mkdirSync(wdir, { recursive: true });
     fs.writeFileSync(path.join(wdir, 'VERSION'), require('../package.json').version + '\n');
+    for (const n of ['CLAUDE.md', 'CLAUDE.en.md']) { const f = path.join(wdir, n); fs.writeFileSync(f, stripDev(fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'))); } // 맥과 같이 개발용 지침 구역을 뺀다(윈도우 체크아웃의 CRLF 는 LF 로)
+    if (!fs.existsSync(path.join(wdir, 'win', 'jq.exe'))) throw new Error('payload/win/jq.exe 가 없음(tools/win-prep.js 를 먼저)'); // 훅이 jq 를 쓴다(platform R9)
     return;
   }
   if (!STRIP) throw new Error('strip 을 찾을 수 없음');

@@ -46,6 +46,8 @@ export PATH
 MARU_OS=${MARU_OS:-$(uname -s 2>/dev/null)}
 maru_bsd() { case $MARU_OS in Darwin|*BSD) return 0 ;; *) return 1 ;; esac; }
 maru_is_win() { case $MARU_OS in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }
+# 윈도우: 앱이 실어 온 도구(win/jq.exe)를 PATH 앞에 둔다. Git for Windows 에는 jq 가 없다(platform R9)
+if maru_is_win && [ -d "$MARU_HOME/win" ]; then case ":$PATH:" in *":$MARU_HOME/win:"*) ;; *) PATH="$MARU_HOME/win:$PATH"; export PATH ;; esac; fi
 # 파일 크기(바이트), 못 읽으면 0: maru_fsize <파일>
 maru_fsize() { local n; if maru_bsd; then n=$(stat -f %z "$1" 2>/dev/null); else n=$(stat -c %s "$1" 2>/dev/null); fi; [[ "$n" =~ ^[0-9]+$ ]] && printf '%s\n' "$n" || echo 0; }
 # 만든 시각(epoch), 모르면 빈 값: maru_btime <파일>

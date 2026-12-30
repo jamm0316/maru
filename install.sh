@@ -32,7 +32,7 @@ unset MARU_LIB_SOFT
 # @MX:SPEC docs/specs/cli-install.md
 say "$(T "요구사항 확인" "Checking requirements")"
 miss=0
-[ "$(uname)" = Darwin ] || { echo "$(T "  macOS 전용입니다(launchd·stat -f 사용)." "  macOS only (uses launchd and stat -f).")"; miss=1; }
+{ [ "$(uname)" = Darwin ] || maru_is_win; } || { echo "$(T "  macOS·윈도우(Git Bash) 전용입니다." "  macOS and Windows (Git Bash) only.")"; miss=1; }
 tool_line() {   # tool_line <이름> <폴백 디렉터리> <원인>
   if [ -n "$2" ]; then echo "$(T "  ok   $1 (폴백 사용: $2 — 원인: $3)" "  ok   $1 (fallback used: $2 — cause: $3)")"; else echo "  ok   $1 ($(command -v "$1"))"; fi
 }
@@ -54,7 +54,8 @@ CFG=(python3 -I "$MARU_HOME/scripts/maru_config.py")   # 배열: 경로에 공�
 LABEL=com.maru.dream
 PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 # 설치 템플릿 사전 검증(임시 파일만 사용). 여기서 실패하면 아무것도 바꾸지 않은 채 중단한다.
-if why=$(plist_preflight "$MARU_HOME/launchd/$LABEL.plist.template"); then echo "$(T "  ok   plist 템플릿 렌더·검증($LABEL)" "  ok   plist template rendered and validated ($LABEL)")"
+if maru_is_win; then echo "$(T "  --   새벽 정리 예약(launchd)은 윈도우에서 아직 없어 건너뜁니다." "  --   The nightly tidy-up schedule (launchd) is not on Windows yet; skipped.")"
+elif why=$(plist_preflight "$MARU_HOME/launchd/$LABEL.plist.template"); then echo "$(T "  ok   plist 템플릿 렌더·검증($LABEL)" "  ok   plist template rendered and validated ($LABEL)")"
 else echo "$(T "  실패 plist 템플릿: $why" "  Failed plist template: $why")"; echo "$(T "아무것도 변경하지 않았습니다." "Nothing was changed.")"; exit 1; fi
 echo "  MARU_HOME=$MARU_HOME"; echo "  MARU_DATA=$MARU_DATA"; echo "$(T "  기억 폴더=$MEM" "  Memory folder=$MEM")"
 # 템플릿이 있고 비어 있지 않은지, 렌더가 되는지는 launchd 단계에서 임시 파일로 검증한다(기존 파일은 그 뒤에야 건드린다).
@@ -95,8 +96,11 @@ say "$(T "일지 훅 등록: SessionStart(최근 일지 로드) · Stop/PreCompa
 register_hooks rest
 
 say "$(T "launchd 작업 $LABEL (매일 03:30)" "launchd job $LABEL (daily 03:30)")"
+if maru_is_win; then echo "$(T "  건너뜀(윈도우)" "  Skipped (Windows)")"
+else
 claude_path_note
 install_launchd "$LABEL" "$MARU_HOME/launchd/$LABEL.plist.template" "$PLIST" "${DRY:+1}" "$MARU_DATA/backups" || die "$(T "launchd 작업 $LABEL 설치 실패" "launchd job $LABEL install failed")"
+fi
 
 OLDTG=$HOME/Library/LaunchAgents/com.maru.telegram.plist
 if [ -f "$OLDTG" ] && [ -z "$DRY" ]; then   # 옛 버전이 등록한 작업 정리(있을 때만, 오류 무시)

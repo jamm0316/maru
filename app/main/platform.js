@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const L = require('../lib');
-Object.assign(module.exports, { features, isWin, findWinClaude, winComspec });
+Object.assign(module.exports, { features, isWin, findWinClaude, winComspec, bashBin });
 
 const WIN = process.platform === 'win32';
 function isWin() { return WIN; }
@@ -37,6 +37,17 @@ function winComspec() {
   const sr = process.env.SystemRoot || 'C:\\Windows';
   const d = sr + '\\System32\\cmd.exe';
   return L.winPathOk(d) ? d : null;
+}
+
+// 셸 스크립트(install.sh·회고 등)를 돌릴 bash. 맥·리눅스는 /bin/bash, 윈도우는 Git Bash(platform R9). 못 찾으면 null
+let bashCache;
+function bashBin() {
+  if (!WIN) return '/bin/bash';
+  if (bashCache) return bashCache;
+  const e = process.env;
+  const cands = L.winBashCandidates({ envPath: e.CLAUDE_CODE_GIT_BASH_PATH, programFiles: e.ProgramFiles || e.PROGRAMFILES, programFilesX86: e['ProgramFiles(x86)'], localAppData: e.LOCALAPPDATA, pathStr: e.PATH || e.Path });
+  for (const c of cands) { try { if (fs.statSync(c).isFile()) { bashCache = c; return c; } } catch { /* 없음 */ } }
+  return null;
 }
 
 // 윈도우에서 claude 찾기(동기): 후보를 순서대로 보고 일반 파일인 첫 것을 낸다. 셸 탐색은 하지 않는다(로그인 셸이 없다)

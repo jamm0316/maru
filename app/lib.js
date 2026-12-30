@@ -43,7 +43,7 @@ const {
   PLACE_NAME_MAX, PLACE_ADDR_MAX, PLACE_TEL_MAX, PLACE_MAX, PLACE_ICON, placeLink, placeFind, placeCardLink, placeWhen, placeWhenText, placeCat, placeText, placeOnly,
   LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView,
   ROUTINE_WINDOW, ROUTINE_TIME, ROUTINE_HOUR, ROUTINE_WAIT_MS, routineUse, routineDay, routineParse, routineNew, routineRecovered, routineSkills, cleanLabel, routineAskable, routineOpen, routineChoose, routineSet, localDay, schedRoutineDef,
-  SPACE_LAUNCH_KEYS, PLATFORMS, platformFeatures, platformOfUA, modText, isModEvent, isModKeyName, winPathOk, winClaudeCandidates, winLaunchSpec, winChildPath,
+  SPACE_LAUNCH_KEYS, PLATFORMS, platformFeatures, platformOfUA, modText, isModEvent, isModKeyName, winBashCandidates, winPathOk, winClaudeCandidates, winLaunchSpec, winChildPath,
   modelJsonSplit, tokenLedgerLine, busyTextRisky, READ_FINISH_INLINE_MS, READ_FINISH_PHONE_MS, READ_FINISH_MAX_MS, finishSendVerdict, READ_RETRY_MS, sendRetryMs, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
   SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, clearedRec, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName,
   slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK, SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, slashPathLike, slashSyncedAlias, SLASH_SYNCED_PLUGIN, SLASH_NAME_RE,
@@ -245,7 +245,7 @@ const api = {
   PLACE_NAME_MAX, PLACE_ADDR_MAX, PLACE_TEL_MAX, PLACE_MAX, PLACE_ICON, placeLink, placeFind, placeCardLink, placeWhen, placeWhenText, placeCat, placeText, placeOnly,
   LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView,
   ROUTINE_WINDOW, ROUTINE_TIME, ROUTINE_HOUR, ROUTINE_WAIT_MS, routineUse, routineDay, routineParse, routineNew, routineRecovered, routineSkills, cleanLabel, routineAskable, routineOpen, routineChoose, routineSet, localDay, schedRoutineDef,
-  SPACE_LAUNCH_KEYS, PLATFORMS, platformFeatures, platformOfUA, modText, isModEvent, isModKeyName, winPathOk, winClaudeCandidates, winLaunchSpec, winChildPath,
+  SPACE_LAUNCH_KEYS, PLATFORMS, platformFeatures, platformOfUA, modText, isModEvent, isModKeyName, winBashCandidates, winPathOk, winClaudeCandidates, winLaunchSpec, winChildPath,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else { globalThis.MaruLib = api; delete globalThis.MaruLibParts; } // 렌더러(번들러 없음)에서는 전역으로 노출
