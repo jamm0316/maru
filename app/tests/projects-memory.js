@@ -713,7 +713,7 @@ t('inbox: 정적 검사 — 내장 이름 거절·digest 대조·install-skill �
   assert.ok(/r\.code !== 0 && !personalSquadExists\(slug\)\) return \{ ok: false, reason: 'install-failed'/.test(inst));
   // 6, 9: 렌더러
   assert.ok(/seenSent = ''; inboxNote\(T\('inbox\.err\.save'\)\)/.test(rd) && /r && r\.ok/.test(rd));
-  assert.ok(/for \(const ev of \['pointermove', 'mousedown'\]\) document\.addEventListener\(ev, \(e\) => \{ if \(!e\.metaKey\) setMod\(false\)/.test(rd));
+  assert.ok(/for \(const ev of \['pointermove', 'mousedown'\]\) document\.addEventListener\(ev, \(e\) => \{ if \(!Lib\.isModEvent\(e, PLATFORM\)\) setMod\(false\)/.test(rd));
   assert.ok(/s\.limit === 'total' \? 'inbox\.truncated\.total' : 'inbox\.truncated'/.test(rd));
   // 10: 문구
   for (const lg of I.LANGS) {

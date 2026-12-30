@@ -587,7 +587,7 @@
   }
   // ---- 하위 세션 직접 열기: 폴더는 main 의 선택창으로만(렌더러는 표시용 문자열과 한 번 쓰는 토큰만 받는다). 열기는 토큰·제목·내용·팀·알림 여부만 보낸다 ----
   const SB_MAX = 4000;
-  const SB_MAC = /Mac/i.test(String(navigator.platform || navigator.userAgent || '')); // 열기 단축키: 맥은 ⌘Enter, 그 밖은 Ctrl+Enter
+  const SB_MAC = PLATFORM === 'darwin'; // 열기 단축키: 맥은 ⌘Enter, 그 밖은 Ctrl+Enter
   let sbParent = null; let sbToken = null; let sbSquad = null; let sbBusy = false;
   function sbCount() { $('sb-count').textContent = T('sub.count', { n: [...$('sb-brief').value].length, m: SB_MAX }); }
   function sbPaintTeams(prep) { // 맡을 팀: 동의 창과 같은 모양(`팀 없이` + 설치된 팀). 적용할 수 없으면 줄을 숨기고 이유만 알린다
@@ -1309,7 +1309,7 @@
     Lib.numberTargets(Lib.visibleWsIds(Lib.hierarchyOrder(spVisible(wsList)), wsCollapsedIds, activeId), []).forEach((t, i) => m.set(t.kind + ':' + t.id, i + 1));
     return m;
   }
-  function kbdHint(n) { const k = el('span', 'kbd', '⌘' + n); k.setAttribute('aria-hidden', 'true'); return k; }
+  function kbdHint(n) { const k = el('span', 'kbd', Lib.modText('⌘' + n, PLATFORM)); k.setAttribute('aria-hidden', 'true'); return k; }
   function projNote(msg, ms) { // ms: 보이는 시간. 다음 행동을 알리는 성공 안내는 8초, 그 밖은 4초
     const n = $('proj-note'); n.textContent = msg;
     clearTimeout(projNoteTimer); projNoteTimer = setTimeout(() => { n.textContent = ''; }, ms || 4000);

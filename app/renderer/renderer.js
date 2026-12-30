@@ -910,10 +910,10 @@
   window.maru.onOpenSettings(() => openSettings());
   // ⌘숫자 힌트는 ⌘ 를 누르고 있는 동안에만 보인다(평소에는 이름이 전체 폭을 쓴다)
   const setMod = (on) => document.body.classList.toggle('mod', on);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Meta' || e.metaKey) setMod(true); }, true);
-  document.addEventListener('keyup', (e) => { if (!e.metaKey) setMod(false); }, true);
+  document.addEventListener('keydown', (e) => { if (Lib.isModKeyName(e.key, PLATFORM) || Lib.isModEvent(e, PLATFORM)) setMod(true); }, true); // 맥은 ⌘, 그 밖은 Ctrl(platform R6)
+  document.addEventListener('keyup', (e) => { if (!Lib.isModEvent(e, PLATFORM)) setMod(false); }, true);
   // 네이티브 창·앱 전환 뒤에는 keyup 을 못 받을 수 있다: 포인터가 움직이거나 눌릴 때 ⌘ 가 눌려 있지 않으면 힌트를 끈다
-  for (const ev of ['pointermove', 'mousedown']) document.addEventListener(ev, (e) => { if (!e.metaKey) setMod(false); }, true);
+  for (const ev of ['pointermove', 'mousedown']) document.addEventListener(ev, (e) => { if (!Lib.isModEvent(e, PLATFORM)) setMod(false); }, true);
   window.addEventListener('blur', () => setMod(false));
   document.addEventListener('visibilitychange', () => { if (document.hidden) setMod(false); });
 

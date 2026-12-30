@@ -200,7 +200,7 @@
     };
     yes.addEventListener('click', go); const foot = el('div', 'dlg-foot'); const fr = el('div', 'dlg-foot-row'); const cnt = el('span', 'hint'); const br = el('div', 'btn-row'); br.append(no, yes); fr.append(cnt, br); foot.append(err, fr);
     box.replaceChildren(h, ...(o.sub ? [el('div', 'hint', o.sub)] : []), ...o.body, foot);
-    box.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && (e.metaKey || (e.target.tagName === 'INPUT' && e.target.type === 'text'))) { e.preventDefault(); go(); } };
+    box.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && (Lib.isModEvent(e, PLATFORM) || (e.target.tagName === 'INPUT' && e.target.type === 'text'))) { e.preventDefault(); go(); } };
     box.oninput = () => { if (sure) { sure = false; no.textContent = T('common.cancel'); } }; // 물은 뒤에 더 고쳤으면 다시 묻는다
     if (!back.hidden) return null; openModal(back, o.focus || yes, { closable: () => !busy, close: shut }); return { yes, cnt, err };
   }
@@ -282,7 +282,7 @@
       const save = pjxBtn('btn primary', T('common.save'), () => act('set', 'pjx.mem.saved')); const del = pjxBtn('btn ghost', T('pjx.mem.del'), () => act('drop', 'pjx.mem.deleted'));
       const ok = () => { save.disabled = same() || !t.value.trim() || !s.i.value.trim(); }; const typed = () => { sure = false; err.textContent = ''; ok(); };
       t.addEventListener('input', typed); s.i.addEventListener('input', typed);
-      box.onkeydown = (e) => { if (e.key === 'Enter' && e.metaKey && !e.isComposing && e.keyCode !== 229 && !save.disabled) { e.preventDefault(); save.click(); } };
+      box.onkeydown = (e) => { if (e.key === 'Enter' && Lib.isModEvent(e, PLATFORM) && !e.isComposing && e.keyCode !== 229 && !save.disabled) { e.preventDefault(); save.click(); } };
       view = { leave }; const ft = el('div', 'dlg-foot-row'); ft.append(del, save); err.textContent = ''; box.replaceChildren(head(bk, m.title), s.l, t, err, ft); ok(); t.focus(); t.setSelectionRange(0, 0); t.scrollTop = 0;
     }
     await list(null, first); openModal(back, box.querySelector('.pjx-mr') || box.querySelector('.pjx-ib'), { closable: () => !busy, close: shut });

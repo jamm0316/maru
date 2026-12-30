@@ -24,6 +24,18 @@ function platformFeatures(platform) {
   };
 }
 
+// 렌더러가 navigator.platform(또는 userAgent)으로 운영체제를 읽는다(렌더러에는 process 가 없다). Mac → darwin, Win → win32, 나머지 linux
+function platformOfUA(s) { const x = String(s || ''); return /Mac/i.test(x) ? 'darwin' : /^Win|Windows/i.test(x) ? 'win32' : 'linux'; }
+// @MX:ANCHOR [platform-mod-key] ⌘ 표시와 단축키 판정을 운영체제에 맞춘다(platform R6)
+// @MX:SPEC docs/specs/platform.md
+// 문구는 맥 기준(⌘)으로 쓰고, 맥이 아니면 화면에 그릴 때 Ctrl 로 바꾼다(⇧⌘ → Ctrl+Shift+, ⌘ → Ctrl+). 단축키는 맥이 metaKey, 그 밖은 ctrlKey
+function modText(s, platform) {
+  if (typeof s !== 'string' || normPlatform(platform) === 'darwin' || !s.includes('⌘')) return s;
+  return s.replace(/⇧⌘/g, 'Ctrl+Shift+').replace(/⌘\+/g, 'Ctrl+=').replace(/⌘/g, 'Ctrl+'); // ⌘+ 는 「Ctrl++」가 아니라 실제 키(CmdOrCtrl+=)대로
+}
+function isModEvent(e, platform) { return !!e && (normPlatform(platform) === 'darwin' ? !!e.metaKey : !!e.ctrlKey); }
+function isModKeyName(key, platform) { return key === (normPlatform(platform) === 'darwin' ? 'Meta' : 'Control'); }
+
 // 윈도우 절대 경로(드라이브 문자로 시작). 따옴표·제어 문자·cmd 특수 문자가 있으면 거절한다(셸 없이 넘겨도 .cmd 는 cmd.exe 가 읽는다)
 const WIN_ABS_RE = /^[A-Za-z]:\\/;
 const WIN_BAD_RE = /[\x00-\x1f\x7f"<>|&^%!*?]/;
@@ -70,7 +82,7 @@ function winChildPath({ current, claudeBin }) {
   return parts.join(';');
 }
 
-const api = { PLATFORMS, platformFeatures, winPathOk, winClaudeCandidates, winLaunchSpec, winChildPath };
+const api = { PLATFORMS, platformFeatures, platformOfUA, modText, isModEvent, isModKeyName, winPathOk, winClaudeCandidates, winLaunchSpec, winChildPath };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();
