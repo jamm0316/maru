@@ -5,7 +5,7 @@
 - R1. 운영체제마다 켜는 기능은 `platformFeatures(platform)` 한 곳이 정한다. 맥은 모두 켠다. 윈도우는 캘린더·미리 알림(EventKit), 오피스 미리 보기(Quick Look), 배터리(pmset), 새벽 정리 예약(launchd), 회사 칸, 래퍼(`maru-claude.sh`), 갈래 대화를 끈다. 회사 칸은 Claude Code 샌드박스가 있어야 하는데 샌드박스는 macOS·Linux·WSL2 에만 있다. 모르는 값은 리눅스로 본다.
 - R2. 윈도우는 로그인 셸을 띄우지 않는다. 앱이 claude 를 찾아(`winClaudeCandidates`: PATH 의 claude.exe → `%USERPROFILE%\.local\bin\claude.exe` → npm 의 claude.cmd) `winLaunchSpec` 의 file·args·env 로 pty 에 바로 띄운다. 인자 규칙은 맥 실행 줄과 같다(`--resume` 과 `--session-id` 는 함께 쓰지 않고, 고르기는 다른 id 와 함께 쓰지 않는다). .cmd 는 cmd.exe `/d /c` 로 감싼다. 이어 열기 대상·새 세션 id 는 띄우기 전에 정한다(`launchPick`). claude 를 못 찾으면 띄우지 않고 터미널 자리에 한 줄로 알린다.
 - R3. 윈도우에서는 `main/platform.js` 가 가장 먼저 읽혀 POSIX 소유자·권한 검사를 맞춘다: `process.getuid` 가 없으면 0 을 내게 하고(윈도우 stat 의 uid 와 같다), fs 의 stat 결과에서 그룹·남 쓰기 비트(0o022)를 지운다. 윈도우 권한은 ACL 이 정하고 Node 가 지어낸 mode 는 뜻이 없다. 맥·리눅스에서는 아무것도 바꾸지 않는다.
-- R4. 빌드: 맥은 `npm run dist`(dmg arm64), 윈도우는 `npm run dist:win`(nsis x64). node-pty 의 판은 운영체제마다 다른 쪽을 뺀다(맥 번들은 win32, 윈도우 번들은 darwin). postinstall 은 셸 문법 없이 `tools/postinstall.js` 로 돈다. 윈도우 afterPack 은 서명하지 않고 `payload/VERSION` 만 쓴다.
+- R4. 빌드: 맥은 `npm run dist`(dmg arm64), 윈도우는 `npm run dist:win`(nsis x64). node-pty 의 판은 운영체제마다 다른 쪽을 뺀다(맥 번들은 win32, 윈도우 번들은 darwin). 그래서 빌드는 그 운영체제에서 한다. 넣을 파일은 공통 `build.files` 한 곳에만 적는다(운영체제별 `files` 에 빼기 규칙만 두면 모든 파일이 들어간다). `tools/check-files.js` 가 묶음에 다른 파일이 있으면 빌드를 실패시킨다. postinstall 은 셸 문법 없이 `tools/postinstall.js` 로 돈다. 윈도우 afterPack 은 서명하지 않고 `payload/VERSION` 만 쓴다.
 - R5. 회사 칸을 윈도우에서 띄우거나 등록하려 하면 `reason: 'platform'` 으로 거절하고 까닭을 화면 문구로 보인다. 개인 계정으로 대신 띄우지 않는다.
 
 ## 흐름

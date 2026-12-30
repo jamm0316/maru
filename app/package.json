@@ -12,7 +12,7 @@
     "rebuild": "node tools/postinstall.js",
     "postinstall": "node tools/postinstall.js",
     "dist": "npm run build:native && CSC_IDENTITY_AUTO_DISCOVERY=false DEVELOPER_DIR=/Library/Developer/CommandLineTools electron-builder --mac dmg --arm64 && node tools/verify-bundle.js",
-    "dist:win": "node tools/win-prep.js && electron-builder --win nsis --x64"
+    "dist:win": "node tools/win-prep.js && electron-builder --win nsis --x64 && node tools/check-files.js dist/win-unpacked/resources/app.asar win32"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
@@ -52,6 +52,7 @@
       "package.json",
       "!**/node_modules/node-pty/{src,deps,third_party,scripts,typings,binding.gyp,README.md}/**",
       "!**/node_modules/node-pty/{binding.gyp,README.md}",
+      "!**/node_modules/node-pty/prebuilds/!(${platform}-*)/**",
       "!**/node_modules/node-pty/prebuilds/darwin-x64/**",
       "!**/node_modules/node-pty/build/{obj.target,node-addon-api}/**",
       "!**/node_modules/node-pty/lib/**/*.test.js*",
@@ -81,10 +82,7 @@
         "NSCalendarsUsageDescription": "Maru shows your calendar events next to your work log. Events stay in memory and are never saved.",
         "NSRemindersFullAccessUsageDescription": "Maru shows your upcoming reminders, including ones it set for you, in the Inbox. Reminders stay in memory and are never saved.",
         "NSRemindersUsageDescription": "Maru shows your upcoming reminders, including ones it set for you, in the Inbox. Reminders stay in memory and are never saved."
-      },
-      "files": [
-        "!**/node_modules/node-pty/prebuilds/win32-*/**"
-      ]
+      }
     },
     "dmg": {
       "sign": false
@@ -98,10 +96,7 @@
           ]
         }
       ],
-      "icon": "build/icon.png",
-      "files": [
-        "!**/node_modules/node-pty/prebuilds/darwin-*/**"
-      ]
+      "icon": "build/icon.png"
     },
     "nsis": {
       "oneClick": true,
