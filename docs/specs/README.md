@@ -50,6 +50,7 @@
 | 말로 시키는 이름 바꾸기(하위 세션·일감·프로젝트) | [rename.md](rename.md) | `scripts/child.py`, `app/lib/rename.js`, `app/main/children.js`, `app/main/projects.js` | `app/tests/child-rename.js` |
 | 화면 글 찾기(⌘F, 읽기 화면 대화) | [find.md](find.md) | `app/lib/find-text.js`, `app/renderer/renderer-find.js`, `app/main/workspaces.js` | `app/tests/find.js` |
 | 모바일 화면(폰에서 맥 마루에 붙기, 짝짓기, 허용 목록) | [mobile.md](mobile.md) | `app/lib/mobile.js`, `app/main/mobile.js` | `app/tests/mobile.js` |
+| 운영체제 차이(윈도우 지원) | [platform.md](platform.md) | `app/lib/platform.js`, `app/main/platform.js`, `app/tools/postinstall.js` | `app/tests/platform.js` |
 
 ## 명세 한 개의 모양
 

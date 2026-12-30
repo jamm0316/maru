@@ -22,6 +22,12 @@ function walk(dir, out) {
 }
 
 exports.default = async function afterPack(ctx) {
+  if (ctx.electronPlatformName === 'win32') { // 윈도우(platform R4): 맥 서명·strip 은 하지 않고 payload/VERSION 만 쓴다(관리형 홈의 마커와 비교한다)
+    const wdir = path.join(ctx.appOutDir, 'resources', 'payload');
+    fs.mkdirSync(wdir, { recursive: true });
+    fs.writeFileSync(path.join(wdir, 'VERSION'), require('../package.json').version + '\n');
+    return;
+  }
   if (!STRIP) throw new Error('strip 을 찾을 수 없음');
   const bundle = path.join(ctx.appOutDir, 'Maru.app');
   // payload/VERSION: 앱 버전(관리형 홈의 마커와 비교한다). 서명 전에 쓴다.

@@ -12,6 +12,7 @@ Object.assign(module.exports, {
   spawnHidden, companyAuthEnv, hookSpecsOfRoot, syncCompanySettings, ensureCompanyFirstRun, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
 });
 const ST = require('./state');
+const PLAT = require('./platform');
 const { ROOT, TEST_UI } = ST;
 // 시험 전용(MARU_APP_UI=...): 실제 data 를 읽지 않고 메모리의 지어낸 목록만 쓴다. spaces* 모드는 지어낸 회사 Acme, 그 밖의 시험 모드는 빈 목록
 let fakeSp = null;
@@ -53,6 +54,7 @@ function writeSpaces(sp) {
 }
 // 작업 공간 하나의 칸 환경. -> { ok:true, env } | { ok:false, reason }. 회사 칸을 못 찾거나 active 가 아니면 ok:false(개인 계정으로 띄우지 않는다)
 function envForSpace(space, opts) {
+  if (space && space !== 'me' && !PLAT.features().companySpace) return { ok: false, reason: 'platform' }; // 회사 칸은 샌드박스가 있어야 한다: 윈도우에선 띄우지 않는다(platform R1)
   const sp = readSpaces();
   const home = ROOT ? realOrNull(ROOT) : null;
   if (!home) return space && space !== 'me' ? { ok: false, reason: 'no-root' } : { ok: true, env: {} };
@@ -251,6 +253,7 @@ function ensureCompanyFirstRun(space, cwd) {
 }
 // 회사 등록(로그인 전): 폴더 만들기 + settings.json + state pending. 로그인은 startCompanyLogin 자리
 function registerCompany({ name, slug }) {
+  if (!PLAT.features().companySpace) return { ok: false, reason: 'platform' };
   const sp = readSpaces();
   if (!sp) return { ok: false, reason: 'unreadable' };
   if (!ROOT) return { ok: false, reason: 'no-root' };

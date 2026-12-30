@@ -847,7 +847,7 @@ async function refreshSquads() {
 // @MX:ANCHOR [shell-claude-wrapper] 실행기가 안전한 정규 파일일 때만 경로를 돌려준다
 // @MX:SPEC docs/specs/app-shell.md
 function claudeWrapper() {
-  if (!ROOT) return null;
+  if (!ROOT || process.platform === 'win32') return null; // 래퍼는 bash 다: 윈도우에선 쓰지 않는다(platform R2)
   try {
     const f = path.join(ROOT, 'scripts', 'maru-claude.sh');
     const st = fs.lstatSync(f);

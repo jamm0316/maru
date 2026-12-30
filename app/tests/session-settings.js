@@ -1509,7 +1509,7 @@ t('캘린더 도우미 경로: execFile 인자 배열·셸 없음, 일정은 디
   const ch = main.slice(main.indexOf('function calHelperChoice('), a);
   assert.ok(/app\.isPackaged && process\.env\.MARU_APP_CAL_HELPER !== '1'\) return null/.test(ch) && /lstatSync\(helper\)/.test(ch) && !/calPerm/.test(main));
   assert.ok(/'status'/.test(main) && /L\.calStatusWord\(/.test(main)); // 설정 줄은 status 로 확인
-  assert.ok(/function calDropAll\(\) \{ S\.cal = \{ pending: false, ok: false, events: \[\] \}; calMonths\.clear\(\); calDays\.clear\(\)/.test(main) && /if \(!S\.profile \|\| !S\.profile\.calendar\) \{ calDropAll\(\);/.test(main)); // 꺼지면 캐시 폐기
+  assert.ok(/function calDropAll\(\) \{ S\.cal = \{ pending: false, ok: false, events: \[\] \}; calMonths\.clear\(\); calDays\.clear\(\)/.test(main) && /if \(!S\.profile \|\| !S\.profile\.calendar( \|\| !PLAT\.features\(\)\.calendar)?\) \{ calDropAll\(\);/.test(main)); // 꺼지면 캐시 폐기
   assert.ok(/if \(r\.perm\) c\.events = \{\}/.test(main) && /if \(r\.perm\) \{ c\.busy = false;[^\n]*c\.events = \[\]/.test(main) && /w === 'denied'\) \{ calDropAll\(\)/.test(main) && /calLastFail \? row\('cal', 'need', 'cal\.fail'/.test(main)); // 권한 없음이면 옛 일정 폐기, 요청 실패면 실패 줄
   assert.ok(/calOn = \(\) => FAKE_DAY \|\| \(!SMOKE/.test(main));
 });

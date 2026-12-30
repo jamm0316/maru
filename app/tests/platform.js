@@ -1,0 +1,85 @@
+'use strict';
+// @MX:NOTE 운영체제별 판정(윈도우 지원 1단계) 시험: 기능 켜짐표, 윈도우 claude 찾기·실행 모양, 셸 없이 띄우기, 빌드 설정
+// @MX:SPEC docs/specs/platform.md
+const { assert, L, fs, path, t, srcText, APP_DIR } = require('./helpers');
+
+const UUID = '12345678-1234-4234-8234-123456789abc';
+const EXE = 'C:\\Users\\me\\.local\\bin\\claude.exe';
+const CMD = 'C:\\Users\\me\\AppData\\Roaming\\npm\\claude.cmd';
+const COMSPEC = 'C:\\Windows\\System32\\cmd.exe';
+
+t('platformFeatures: 맥은 모두 켜고, 윈도우는 회사 칸·래퍼·갈래·맥 도구를 끈다, 모르는 값은 리눅스(platform R1)', () => {
+  const m = L.platformFeatures('darwin'); const w = L.platformFeatures('win32'); const x = L.platformFeatures('freebsd');
+  assert.deepStrictEqual([m.calendar, m.officePreview, m.battery, m.launchd, m.companySpace, m.loginShell, m.wrapper, m.fork, m.modKey, m.modLabel], [true, true, true, true, true, true, true, true, 'meta', '⌘']);
+  assert.deepStrictEqual([w.calendar, w.officePreview, w.battery, w.launchd, w.companySpace, w.loginShell, w.wrapper, w.fork, w.modKey, w.modLabel], [false, false, false, false, false, false, false, false, 'ctrl', 'Ctrl']);
+  assert.strictEqual(x.platform, 'linux'); assert.strictEqual(x.companySpace, true); assert.strictEqual(x.calendar, false);
+});
+
+t('winPathOk: 드라이브 절대 경로만, 따옴표·cmd 특수 문자·제어 문자·.. 는 거절', () => {
+  assert.ok(L.winPathOk(EXE) && L.winPathOk(CMD) && L.winPathOk('D:\\x\\'));
+  for (const bad of ['/usr/bin/claude', 'claude.exe', 'C:/x', 'C:\\a"b', 'C:\\a&b', 'C:\\a|b', 'C:\\a%PATH%', 'C:\\a^b', 'C:\\a\nb', 'C:\\a\\..\\b', '\\\\server\\share\\x', null, 5, 'C:\\' + 'a'.repeat(1100)]) assert.ok(!L.winPathOk(bad), String(bad).slice(0, 30));
+});
+
+t('winClaudeCandidates: PATH 의 claude.exe → 네이티브 설치 → npm claude.cmd 순, 잘못된 폴더는 버린다', () => {
+  const c = L.winClaudeCandidates({ home: 'C:\\Users\\me', appData: 'C:\\Users\\me\\AppData\\Roaming', localAppData: 'C:\\Users\\me\\AppData\\Local', pathStr: 'C:\\Tools\\;relative;C:\\a"b;D:\\bin' });
+  assert.deepStrictEqual(c, ['C:\\Tools\\claude.exe', 'D:\\bin\\claude.exe', EXE, 'C:\\Users\\me\\.claude\\local\\claude.exe', 'C:\\Users\\me\\AppData\\Local\\Programs\\claude\\claude.exe', CMD, 'C:\\Tools\\claude.cmd', 'D:\\bin\\claude.cmd']);
+  assert.deepStrictEqual(L.winClaudeCandidates({}), []);
+});
+
+t('winLaunchSpec: 맥 실행 줄과 같은 인자 규칙, 셸 없이 file·args·env 로(platform R2)', () => {
+  assert.deepStrictEqual(L.winLaunchSpec({ claudeBin: EXE, sid: 'ab-12', freshId: UUID }), { file: EXE, args: ['--session-id', UUID], env: { MARU_APP_SESSION: 'ab-12' } });
+  assert.deepStrictEqual(L.winLaunchSpec({ claudeBin: EXE, resumeId: UUID }).args, ['--resume', UUID]);
+  assert.deepStrictEqual(L.winLaunchSpec({ claudeBin: EXE, pick: true }).args, ['--resume']);
+  assert.deepStrictEqual(L.winLaunchSpec({ claudeBin: EXE }).args, []);
+  assert.strictEqual(L.winLaunchSpec({ claudeBin: EXE, resumeId: UUID, freshId: UUID }), null, '--resume 과 --session-id 는 함께 쓰지 않는다');
+  assert.strictEqual(L.winLaunchSpec({ claudeBin: EXE, pick: true, resumeId: UUID }), null);
+  assert.strictEqual(L.winLaunchSpec({ claudeBin: EXE, resumeId: 'not-a-uuid' }), null);
+  assert.strictEqual(L.winLaunchSpec({ claudeBin: EXE, resumeId: UUID, fork: true }), null, '갈래는 래퍼가 있어야 한다');
+  assert.strictEqual(L.winLaunchSpec({ claudeBin: EXE, sid: 'a b' }), null);
+  assert.strictEqual(L.winLaunchSpec({ claudeBin: '/usr/local/bin/claude' }), null);
+  assert.strictEqual(L.winLaunchSpec({ claudeBin: 'C:\\x\\claude.bat' }), null);
+  const s = L.winLaunchSpec({ claudeBin: EXE, spaceVars: { CLAUDE_CONFIG_DIR: 'C:\\c', MARU_SPACE: 'me', EVIL: 'x', MARU_DATA: 'a\nb' } });
+  assert.deepStrictEqual(s.env, { CLAUDE_CONFIG_DIR: 'C:\\c', MARU_SPACE: 'me' }, '칸 변수는 정해진 이름만, 줄바꿈은 버린다');
+});
+
+t('winLaunchSpec: npm 의 claude.cmd 는 cmd.exe /d /c 로 감싸고, comspec 이 이상하면 거절', () => {
+  assert.deepStrictEqual(L.winLaunchSpec({ claudeBin: CMD, comspec: COMSPEC, resumeId: UUID }), { file: COMSPEC, args: ['/d', '/c', CMD, '--resume', UUID], env: {} });
+  assert.strictEqual(L.winLaunchSpec({ claudeBin: CMD }), null);
+  assert.strictEqual(L.winLaunchSpec({ claudeBin: CMD, comspec: 'C:\\Windows\\System32\\powershell.exe' }), null);
+});
+
+t('winChildPath: 지금 PATH 는 그대로, claude 폴더는 없을 때만 맨 뒤에(대소문자 무시)', () => {
+  assert.strictEqual(L.winChildPath({ current: 'C:\\Windows;C:\\Tools', claudeBin: EXE }), 'C:\\Windows;C:\\Tools;C:\\Users\\me\\.local\\bin');
+  assert.strictEqual(L.winChildPath({ current: 'c:\\users\\ME\\.local\\bin', claudeBin: EXE }), 'c:\\users\\ME\\.local\\bin');
+  assert.strictEqual(L.winChildPath({ current: 'C:\\A;;C:\\B', claudeBin: null }), 'C:\\A;C:\\B');
+});
+
+t('spawnPty: 윈도우는 셸 없이 winLaunchSpec 로 띄우고, 이어 열기·새 id 는 띄우기 전에 정한다(platform R2)', () => {
+  const s = srcText('main/workspaces.js');
+  assert.ok(/const pre = launchPick\(w\);[\s\S]{0,400}if \(PLAT\.isWin\(\)\)[\s\S]{0,400}const bin = w\.fx \|\| SMOKE \? null : PLAT\.findWinClaude\(\);[\s\S]{0,200}L\.winLaunchSpec\(\{ claudeBin: bin,/.test(s));
+  assert.ok(/const resume = pre\.resume;/.test(s) && /const fresh = pre\.fresh;/.test(s) && /const pick = pre\.pick; w\.pendingPick = false;/.test(s));
+  assert.ok(/else self = pty\.spawn\(shellBin, \['-l'\]/.test(s), '맥·리눅스는 예전처럼 로그인 셸');
+  assert.ok(/else if \(PLAT\.isWin\(\)\) \{[^\n]*\n[^\n]*w\.startedAt = Date\.now\(\);\n[^\n]*w\.watchProc = true;/.test(s), '윈도우도 맥의 실행 줄 뒤와 같은 표지를 세운다');
+  assert.ok(/process\.platform === 'win32'\) return null; \/\/ 래퍼는 bash/.test(srcText('main/state.js')));
+});
+
+t('POSIX 검사 맞추기와 회사 칸·캘린더·새벽 정리 막기는 윈도우에서만(platform R1·R3)', () => {
+  const p = fs.readFileSync(path.join(APP_DIR, 'main', 'platform.js'), 'utf8');
+  assert.ok(/if \(WIN\) \{\n {2}if \(typeof process\.getuid !== 'function'\) process\.getuid = \(\) => 0;/.test(p));
+  assert.ok(/st\.mode &= ~0o022/.test(p));
+  assert.ok(/^require\('\.\/main\/platform'\);/m.test(fs.readFileSync(path.join(APP_DIR, 'main.js'), 'utf8').split("const DIAG = require('./main/diag')")[0]), 'main.js 가 platform 을 가장 먼저 읽는다');
+  assert.ok(/if \(space && space !== 'me' && !PLAT\.features\(\)\.companySpace\) return \{ ok: false, reason: 'platform' \};/.test(srcText('main/spaces.js')));
+  assert.ok(/!PLAT\.features\(\)\.calendar\) \{ calDropAll\(\);/.test(srcText('main/system.js')));
+  for (const k of ['platform.noClaude', 'platform.noFork', 'platform.noCompany', 'platform.notHere', 'sp.err.platform']) assert.ok(require('../i18n').STR.ko[k] && require('../i18n').STR.en[k], k);
+});
+
+t('빌드 설정: 윈도우 nsis x64, node-pty 판은 운영체제마다 다른 쪽을 뺀다, postinstall 은 셸 문법 없이(platform R4)', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8'));
+  assert.strictEqual(pkg.scripts.postinstall, 'node tools/postinstall.js');
+  assert.ok(/electron-builder --win nsis --x64/.test(pkg.scripts['dist:win']));
+  assert.ok(!pkg.build.files.some((f) => /win32/.test(f)), '공통 목록은 윈도우 판을 빼지 않는다');
+  assert.ok(pkg.build.mac.files.includes('!**/node_modules/node-pty/prebuilds/win32-*/**'));
+  assert.ok(pkg.build.win.files.includes('!**/node_modules/node-pty/prebuilds/darwin-*/**'));
+  assert.deepStrictEqual(pkg.build.win.target, [{ target: 'nsis', arch: ['x64'] }]);
+  assert.ok(/ctx\.electronPlatformName === 'win32'/.test(fs.readFileSync(path.join(APP_DIR, 'tools', 'after-pack.js'), 'utf8')));
+});

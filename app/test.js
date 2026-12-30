@@ -38,6 +38,7 @@ require('./tests/mobile');
 require('./tests/onboard');
 require('./tests/main-load');
 require('./tests/find');
+require('./tests/platform');
 require('./tests/file-preview');
 require('./tests/diag');
 require('./tests/backup');
