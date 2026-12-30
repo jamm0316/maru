@@ -839,6 +839,19 @@ function talkPreviewMd(line) {
   do { prev = s; s = s.replace(/^(?:#{1,6}\s+|>+\s*|[-*+]\s+|\d+[.)]\s+)/, '').trim(); } while (s !== prev);
   return s.replace(/\*\*/g, '').replace(/`/g, '');
 }
+// 답변 글에서 말로 읽히는 줄만(코드 울타리 블록·표·가로줄은 뺀다) 앞에서 max 개까지
+function talkSayLines(text, max) {
+  const out = []; let fence = '';
+  for (const raw of readReactOf(text).text.split('\n')) {
+    const t = raw.trim().replace(/^(?:>\s*)+/, '');
+    const fm = /^(`{3,}|~{3,})/.exec(t);
+    if (fm) { if (!fence) fence = fm[1]; else if (fm[1][0] === fence[0] && fm[1].length >= fence.length) fence = ''; continue; }
+    if (fence || !t || t.startsWith('|') || /^[-*_=]{3,}$/.test(t)) continue;
+    const one = talkPreviewClean(talkPreviewMd(raw)).replace(/^(?:나|me|you|user)\s*[:：]\s*/i, '');
+    if (one) { out.push(one); if (out.length >= max) break; }
+  }
+  return out;
+}
 // 대화 기록 파일의 끝부분 글(JSONL) -> { role, at(기록의 초 단위 값), text } | null. 마지막 줄만 본다(표지 줄은 뺀다).
 // 답변은 코드 울타리 블록과 표 줄을 건너뛰고 첫 의미 있는 줄을, 사용자 글은 첫 비어 있지 않은 줄을 쓴다. 비밀처럼 보이면 null. 예외를 던지지 않는다
 function talkPreview(text) {
@@ -852,21 +865,8 @@ function talkPreview(text) {
     if (!c || c.lost || !c.text) return null;
     if (c.role === 'user' && talkUserSys(c.text)) return null; // 사용자가 쓰지 않은 알림은 목록 줄에 「나」의 글로 보이지 않게 한다
     let pick = '';
-    if (c.role === 'assistant') {
-      let fence = '';
-      for (const raw of readReactOf(c.text).text.split('\n')) {
-        const t = raw.trim().replace(/^(?:>\s*)+/, '');
-        const fm = /^(`{3,}|~{3,})/.exec(t);
-        if (fm) {
-          if (!fence) fence = fm[1];
-          else if (fm[1][0] === fence[0] && fm[1].length >= fence.length) fence = '';
-          continue;
-        }
-        if (fence || !t || t.startsWith('|') || /^[-*_=]{3,}$/.test(t)) continue;
-        const one = talkPreviewClean(talkPreviewMd(raw)).replace(/^(?:나|me|you|user)\s*[:：]\s*/i, '');
-        if (one) { pick = one; break; }
-      }
-    } else {
+    if (c.role === 'assistant') pick = talkSayLines(c.text, 1)[0] || '';
+    else {
       for (const raw of c.text.split('\n')) { const one = talkPreviewClean(raw); if (one) { pick = one; break; } }
     }
     if (!pick || looksSecret(pick)) return null;
@@ -1979,7 +1979,7 @@ const api = {
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
   surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfOptNote, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, kidAskOf, kidAskAt, reportPlainText, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
-  TALK_ASK_A_MAX, talkDropMarks, mdDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
+  TALK_ASK_A_MAX, talkDropMarks, mdDropMarks, TALK_PREVIEW_MAX, talkPreview, talkSayLines, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termTrust, termPick, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actMergePast, ACT_PAST_FILE_MAX, ACT_PAST_ITEMS_MAX, actSinceQuestion, actLiveBase,
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,

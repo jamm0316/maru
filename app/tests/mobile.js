@@ -142,7 +142,8 @@ t('모바일 푸시: 알려진 푸시 서버의 https 구독만 받고, 답 기�
   assert.strictEqual(L.mobilePushSubOk({ endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'x', auth: k.auth } }), null);
   const sub = L.mobilePushSubOk({ endpoint: 'https://web.push.apple.com/QF', keys: k });
   const d = { id: 'abcdef0123456789', company: false, answer: true, push: sub };
-  assert.deepStrictEqual(L.mobilePushPick({ kind: 'turn', cls: 'wait', ws: 'w1', space: 'me', name: 'A' }, d), { k: 'wait', n: 'A', ws: 'w1' });
+  assert.deepStrictEqual(L.mobilePushPick({ kind: 'turn', cls: 'wait', ws: 'w1', space: 'me', name: 'A' }, d), { k: 'wait', n: 'A', ws: 'w1', b: '' });
+  assert.strictEqual(L.mobilePushPick({ kind: 'turn', cls: 'mine', ws: 'w1', space: 'me', name: 'A', l1: '첫 줄', say: '답 미리 보기' }, d).b, '답 미리 보기');
   assert.strictEqual(L.mobilePushPick({ kind: 'turn', cls: 'mine', ws: 'w1', space: 'me', name: 'A' }, d).k, 'done');
   assert.strictEqual(L.mobilePushPick({ kind: 'turn', cls: 'prog', ws: 'w1', space: 'me' }, d), null, '진행 알림은 보내지 않는다');
   assert.strictEqual(L.mobilePushPick({ kind: 'turn', cls: 'wait', ws: 'c1', space: 'company/acme' }, d), null, '회사 칸은 기본 끔');
@@ -151,6 +152,25 @@ t('모바일 푸시: 알려진 푸시 서버의 https 구독만 받고, 답 기�
   const r = L.mobileCallCheck({ name: 'mobile:push-sub', args: [{ endpoint: 'https://evil.com/x', keys: k }] }, d, me);
   assert.strictEqual(r.reason, 'bad-args');
   assert.ok(L.mobileCallCheck({ name: 'mobile:push-sub', args: [null] }, d, me).ok, 'null 은 구독 지우기');
+});
+
+t('모바일 푸시: 알림 제목은 대화 이름, 본문은 답 미리 보기(R33)', () => {
+  const tl = (role, text) => JSON.stringify({ role, at: 1798588800, text });
+  const say = (x) => L.noticeTurnSay(tl('user', '해 줘') + '\n' + tl('assistant', x) + '\n');
+  assert.strictEqual(say('<!-- maru-react: 👍 -->\n<!-- maru-kid: a1 -->\n고쳤어요 🐾\n\n**로그인**이 [이 파일](/a/b.js)에서 막혔어요.\n```js\nx\n```\n| a | b |\n끝.'), '고쳤어요 🐾 로그인이 이 파일에서 막혔어요. 끝.');
+  assert.strictEqual(say('## 결과\n- 하나\n- 둘'), '결과\n하나\n둘');
+  const long = say('가'.repeat(300)); assert.ok(Array.from(long).length === 160 && long.endsWith('…'));
+  assert.strictEqual(say('열쇠는 sk-ant-api03-' + 'a1B2'.repeat(20)), '', '비밀은 보내지 않는다');
+  assert.strictEqual(L.noticeTurnSay(tl('user', '안녕')), ''); assert.strictEqual(L.noticeTurnSay(null), '');
+  const on = {}; const shown = [];
+  const self = { navigator: { language: 'ko-KR' }, addEventListener: (k, f) => { on[k] = f; }, registration: { showNotification: (t, o) => shown.push([t, o.body, o.tag]) } };
+  require('vm').runInNewContext(srcText('renderer/mobile/sw.js'), { self });
+  const show = (p) => { on.push({ data: { json: () => p }, waitUntil() {} }); return shown.pop(); };
+  assert.deepStrictEqual(show({ k: 'done', n: 'maru2', ws: 'w1', b: '고쳤어요.' }), ['maru2', '고쳤어요.', 'maru-w1']);
+  assert.deepStrictEqual(show({ k: 'wait', n: 'maru2', ws: 'w1', b: '지울까요?' }).slice(0, 2), ['maru2 · 답이 필요해요', '지울까요?']);
+  assert.deepStrictEqual(show({ k: 'done', n: '마루', b: '내일 회의는 10시예요.' }).slice(0, 2), ['답이 왔어요', '내일 회의는 10시예요.']);
+  assert.deepStrictEqual(show({ k: 'done', n: 'maru2' }).slice(0, 2), ['maru2', '답이 왔어요. 눌러서 확인해 보세요.'], '옛 맥 앱이 보낸 푸시');
+  assert.strictEqual(show(null)[0], '답이 필요해요');
 });
 
 t('모바일 푸시: aes128gcm 본문은 폰 열쇠로 풀리고(RFC 8291), VAPID 서명은 공개 열쇠로 맞는다', () => {
@@ -176,7 +196,7 @@ t('모바일 푸시: aes128gcm 본문은 폰 열쇠로 풀리고(RFC 8291), VAPI
   assert.ok(crypto.verify('sha256', Buffer.from(m[1] + '.' + m[2]), { key: pub, dsaEncoding: 'ieee-p1363' }, P.unb64u(m[3])));
   assert.strictEqual(m[4], P.vapidPublic(v));
   const n = require('fs').readFileSync(require('path').join(__dirname, '..', 'main', 'notices.js'), 'utf8');
-  assert.ok(/require\('\.\/mobile'\)\.mobileNotify\(e\)/.test(n), '앱 알림이 폰 푸시로도 간다');
+  assert.ok(/require\('\.\/mobile'\)\.mobileNotify\(\{ \.\.\.e, say: n\.say \}\)/.test(n), '앱 알림이 폰 푸시로도 간다');
 });
 
 t('모바일: 홈 화면 앱용 짧은 코드(8자, 헷갈리는 글자 없음)로도 짝짓고, 틀리면 코드를 태우지 않는다', () => {

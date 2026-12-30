@@ -7,7 +7,7 @@ const { talkLine, logAtMs, plausibleLogAt } = isNode ? require('./base') : globa
 const { readRegular, writeJsonAtomic, looksSecret } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
 const { cleanDisplay, TELL_HEADER } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
 const { talkUserSys } = isNode ? require('./list-send') : globalThis.MaruLibParts;
-const { talkDropMarks, readReactOf, surfaceParse, talkPreview } = isNode ? require('./surface-talk') : globalThis.MaruLibParts;
+const { talkDropMarks, readReactOf, surfaceParse, talkPreview, talkSayLines } = isNode ? require('./surface-talk') : globalThis.MaruLibParts;
 
 const NOTICE_MAX = 200; // 앱이 만든 알림을 이만큼만 남긴다(오래된 것부터 버린다)
 const NOTICE_KEEP_DAYS = 30; // 이보다 오래된 알림은 버린다
@@ -183,6 +183,21 @@ function noticeTurnLines(tailText) {
     return title ? { l1: title, l2: clip(first, NOTICE_LINE_MAX) } : { l1: clip(first, NOTICE_LINE_MAX), l2: '' };
   } catch { return null; }
 }
+// 폰 푸시 본문(mobile R33): 마지막 답의 말을 이어 붙인 미리 보기. 문장이 끝난 줄은 띄어 잇고, 제목·목록 줄은 줄을 바꾼다. 답이 아니거나 비밀처럼 보이면 ''
+const NOTICE_SAY_MAX = 160;
+function noticeTurnSay(tailText) {
+  try {
+    if (typeof tailText !== 'string') return '';
+    const c = talkLine(talkDropMarks(tailText).trimEnd().split('\n').pop());
+    if (!c || c.lost || c.role !== 'assistant' || !c.text) return '';
+    const text = c.text.replace(/<!--[\s\S]*?-->/g, '').replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1');
+    let s = '';
+    for (const l of talkSayLines(text, 12)) s += (!s ? '' : /[.!?…。~)\p{Extended_Pictographic}\uFE0F]$/u.test(s) ? ' ' : '\n') + l;
+    if (!s || looksSecret(s)) return '';
+    const cps = Array.from(s);
+    return cps.length > NOTICE_SAY_MAX ? cps.slice(0, NOTICE_SAY_MAX - 1).join('').trimEnd() + '…' : s;
+  } catch { return ''; }
+}
 // 답을 시작한 사용자 기록(답의 마지막 기록 앞에서 가장 가까운 사용자 줄): { by, at } | null.
 // by: 'user'(사람이 쓴 글로 보임) | 'tell'(마루의 이어 지시) | 'wake'·'idle'(하위 세션 보고) | 'task'(뒤 작업 끝남) | 'agent'(다른 에이전트의 글)
 function noticeTurnOpener(tailText) {
@@ -283,7 +298,7 @@ const api = {
   NOTICE_MAX, NOTICE_KEEP_DAYS, NOTICE_KINDS, NOTICE_TOAST_MS, NOTICE_TOAST_LONG_MS, NOTICE_TOAST_SHOW, NOTICE_TOAST_CODES, NOTICE_QUIET_CODES, noticeQuiet, noticeTarget, validNotice,
   NOTICE_CLASSES, NOTICE_LEVELS, NOTICE_PREFS_DEFAULT, NOTICE_NO_OFF, noticePrefs, noticeClass, noticeLevel, noticeTurnOpener, noticeTurnClass,
   NOTICE_WS_MODES, NOTICE_MUTE_MS, noticeWsPrefs, noticeWsLevel, noticeFilter, noticeFilterOpts,
-  noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeNewApprovals, noticeNewEvents, noticeRoute,
+  noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeTurnSay, noticeNewApprovals, noticeNewEvents, noticeRoute,
   noticeText, noticeDay, noticeToastMerge, skillLearnedState,
 };
 if (isNode) module.exports = api;

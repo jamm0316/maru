@@ -70,7 +70,7 @@ function push(n, toast) {
   st = L.noticeAdd(st, v); save();
   if (!toast || lv !== 'on') return; // 「목록만」은 「전체」에만 조용히
   const e = { ...v, code: 'notice.' + v.kind };
-  if (!again) require('./mobile').mobileNotify(e); // 폰 푸시(docs/specs/mobile.md 1c). 맥처럼 같은 일의 되풀이 알림은 다시 울리지 않는다
+  if (!again) require('./mobile').mobileNotify({ ...e, say: n.say }); // say 는 폰에만 보내고 알림 목록에는 남기지 않는다. 폰 푸시(docs/specs/mobile.md 1c). 맥처럼 같은 일의 되풀이 알림은 다시 울리지 않는다
   if (toast === 'os' || again) { if (!foreground()) { if (!again) deliver(e); } else if (again) WS.sendToRenderer('notice:toast', e); return; }
   deliver(e);
 }
@@ -80,11 +80,12 @@ function turnEnded(w, ux) {
   if (!live() || !w) return;
   const RS = require('./read-send');
   let lines = null; try { lines = RS.noticeLinesOf(w); } catch { lines = null; }
+  let say = ''; try { say = RS.noticeSayOf(w); } catch { say = ''; }
   let opener = null; try { opener = RS.noticeOpenerOf(w); } catch { opener = null; }
   const cls = L.noticeTurnClass(turnFacts(w, ux, opener));
   let wsLv = L.noticeWsLevel(cls, wsPrefs()[w.id]); // 세션별 설정이 있으면 그 단계를 알림에 찍는다(R16)
   if (wsLv === 'list' && L.noticeLevel({ code: 'notice.turn', cls }, st.prefs) === 'off') wsLv = null; // 세션을 줄여도 전체 설정에서 끈 종류는 그대로 끈다
-  push({ ...(wsLv ? { wsLv } : {}), kind: 'turn', ws: w.id, space: w.space || 'me', breed: w.breed || null, name: w.title, l1: lines ? lines.l1 : '', l2: lines ? lines.l2 : '', wait: ux === 'waiting', cls, target: { t: 'ws', id: w.id } }, true);
+  push({ ...(wsLv ? { wsLv } : {}), kind: 'turn', ws: w.id, space: w.space || 'me', breed: w.breed || null, name: w.title, l1: lines ? lines.l1 : '', l2: lines ? lines.l2 : '', say, wait: ux === 'waiting', cls, target: { t: 'ws', id: w.id } }, true);
 }
 // 하위 세션이 시작 질문에서 멈춰 사용자의 답을 기다린다(child R34a). 답 대기 알림(cls wait)과 같은 길·같은 설정을 쓴다
 function startStuck(w) {

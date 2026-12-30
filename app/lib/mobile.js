@@ -139,12 +139,12 @@ function mobilePushSubOk(s) {
   if (typeof p256dh !== 'string' || !/^[A-Za-z0-9_-]{86,88}={0,2}$/.test(p256dh) || typeof auth !== 'string' || !/^[A-Za-z0-9_-]{22,24}={0,2}$/.test(auth)) return null;
   return { endpoint: u.href, keys: { p256dh: p256dh.replace(/=+$/, ''), auth: auth.replace(/=+$/, '') } };
 }
-// 앱 알림 한 건을 폰 푸시로 보낼지와 그 내용. 답 기다림(wait)과 내가 맡긴 일의 끝(done)만, 그 기기가 볼 수 있는 칸만
+// 앱 알림 한 건을 폰 푸시로 보낼지와 그 내용. 답 기다림(wait)과 내가 맡긴 일의 끝(done)만, 그 기기가 볼 수 있는 칸만. b 는 답 미리 보기(R33)
 function mobilePushPick(n, dev) {
   if (!n || typeof n !== 'object' || n.kind !== 'turn' || !dev || !mobilePushSubOk(dev.push)) return null;
   const k = n.cls === 'wait' || (!n.cls && n.wait === true) ? 'wait' : n.cls === 'mine' ? 'done' : null;
   if (!k || !mobileSpaceOk(n.space || 'me', dev)) return null;
-  return { k, n: typeof n.name === 'string' ? n.name.slice(0, 80) : '', ws: typeof n.ws === 'string' ? n.ws.slice(0, 64) : '' };
+  return { k, n: typeof n.name === 'string' ? n.name.slice(0, 80) : '', ws: typeof n.ws === 'string' ? n.ws.slice(0, 64) : '', b: String(n.say || n.l1 || '').slice(0, 400) };
 }
 // 폰이 보낸 사진(base64)을 바이트로. JPEG·PNG 머리만, 3MB 까지(폰이 긴 변 2048 로 줄여 보낸다). node 에서만 쓴다(main 의 판정)
 const MOBILE_ATT_MAX = 4; const MOBILE_IMG_MAX = 3 * 1024 * 1024;
