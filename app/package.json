@@ -266,6 +266,46 @@
       {
         "from": "../.claude/settings.json",
         "to": "payload/.claude/settings.json"
+      },
+      {
+        "from": "build/trayLight.png",
+        "to": "tray/trayLight.png"
+      },
+      {
+        "from": "build/trayLight@2x.png",
+        "to": "tray/trayLight@2x.png"
+      },
+      {
+        "from": "build/trayRun0Light.png",
+        "to": "tray/trayRun0Light.png"
+      },
+      {
+        "from": "build/trayRun0Light@2x.png",
+        "to": "tray/trayRun0Light@2x.png"
+      },
+      {
+        "from": "build/trayRun1Light.png",
+        "to": "tray/trayRun1Light.png"
+      },
+      {
+        "from": "build/trayRun1Light@2x.png",
+        "to": "tray/trayRun1Light@2x.png"
+      },
+      {
+        "from": "build/trayRun2Light.png",
+        "to": "tray/trayRun2Light.png"
+      },
+      {
+        "from": "build/trayRun2Light@2x.png",
+        "to": "tray/trayRun2Light@2x.png"
+      },
+      {
+        "from": "build/trayRun3Light.png",
+        "to": "tray/trayRun3Light.png"
+      },
+      {
+        "from": "build/trayRun3Light@2x.png",
+        "to": "tray/trayRun3Light@2x.png"
       }
     ]
   }
