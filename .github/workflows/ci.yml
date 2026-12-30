@@ -105,4 +105,4 @@ jobs:
       - name: Install dependencies (rebuilds node-pty)
         run: npm ci
       - name: Pack the Windows app (no installer)
-        run: node tools/win-prep.js && npx electron-builder --win dir --x64 --publish never
+        run: node tools/win-prep.js && npx electron-builder --win dir --x64 --publish never && node tools/check-files.js dist/win-unpacked/resources/app.asar win32

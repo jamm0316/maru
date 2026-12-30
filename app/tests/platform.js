@@ -81,9 +81,9 @@ t('빌드 설정: 윈도우 nsis x64, node-pty 판은 운영체제마다 다른 
   const pkg = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8'));
   assert.strictEqual(pkg.scripts.postinstall, 'node tools/postinstall.js');
   assert.ok(/electron-builder --win nsis --x64/.test(pkg.scripts['dist:win']));
-  assert.ok(!pkg.build.files.some((f) => /win32/.test(f)), '공통 목록은 윈도우 판을 빼지 않는다');
-  assert.ok(pkg.build.mac.files.includes('!**/node_modules/node-pty/prebuilds/win32-*/**'));
-  assert.ok(pkg.build.win.files.includes('!**/node_modules/node-pty/prebuilds/darwin-*/**'));
+  // 운영체제별 files 에 빼기 규칙만 두면 electron-builder 가 모든 파일을 넣는다. 공통 목록 하나만 쓴다
+  assert.ok(!pkg.build.mac.files && !pkg.build.win.files, '운영체제별 files 를 두지 않는다');
+  assert.ok(pkg.build.files.includes('!**/node_modules/node-pty/prebuilds/!(${platform}-*)/**'));
   assert.deepStrictEqual(pkg.build.win.target, [{ target: 'nsis', arch: ['x64'] }]);
   assert.ok(/ctx\.electronPlatformName === 'win32'/.test(fs.readFileSync(path.join(APP_DIR, 'tools', 'after-pack.js'), 'utf8')));
 });
@@ -108,4 +108,15 @@ t('렌더러: 문구 함수 T 가 modText 로 ⌘ 를 바꾸고, ⌘ 힌트·프
   assert.ok(/Lib\.isModKeyName\(e\.key, PLATFORM\) \|\| Lib\.isModEvent\(e, PLATFORM\)\) setMod\(true\)/.test(rd));
   assert.ok(/function kbdHint\(n\) \{ const k = el\('span', 'kbd', Lib\.modText\('⌘' \+ n, PLATFORM\)\);/.test(rd));
   assert.ok(/e\.key === 'Enter' && Lib\.isModEvent\(e, PLATFORM\) && !e\.isComposing/.test(rd));
+});
+
+t('묶음 파일 검사: 개발용 파일과 다른 운영체제의 node-pty 판을 찾아낸다(platform R4)', () => {
+  const { strayFiles } = require('../tools/check-files');
+  const files = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).build.files;
+  const pre = '/node_modules/node-pty/prebuilds/';
+  const good = ['/main.js', '/lib', '/lib/a.js', '/renderer/index.html', '/package.json', '/node_modules/ws/index.js'];
+  assert.deepStrictEqual(strayFiles(good.concat(pre + 'darwin-arm64/pty.node'), files, 'darwin'), []);
+  assert.deepStrictEqual(strayFiles(['\\lib\\a.js', '\\node_modules\\node-pty\\prebuilds\\win32-x64\\pty.node'], files, 'win32'), []);
+  assert.deepStrictEqual(strayFiles(good.concat('/tests/platform.js', '/test.js', '/CLAUDE.md', pre + 'win32-x64/pty.node', pre + 'darwin-x64/pty.node'), files, 'darwin').length, 5);
+  assert.ok(/checkAsar\(/.test(fs.readFileSync(path.join(APP_DIR, 'tools', 'verify-bundle.js'), 'utf8')));
 });
