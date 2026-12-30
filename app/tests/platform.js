@@ -160,5 +160,5 @@ t('윈도우 설치: bash 는 PLAT.bashBin, install.sh 는 윈도우를 받고 l
   assert.deepStrictEqual(pkg.win.extraResources, [{ from: 'native/win/jq.exe', to: 'payload/win/jq.exe' }]);
   const { JQ_URL, JQ_SHA256 } = require('../tools/win-prep');
   assert.ok(/^https:\/\/github\.com\/jqlang\/jq\/releases\/download\/jq-[\d.]+\/jq-windows-amd64\.exe$/.test(JQ_URL) && /^[0-9a-f]{64}$/.test(JQ_SHA256));
-  assert.ok(/stripDev\(fs\.readFileSync\(f, 'utf8'\)\)\); \} \/\/ 맥과 같이/.test(readSrc('tools', 'after-pack.js')));
+  assert.ok(/stripDev\(fs\.readFileSync\(f, 'utf8'\)\.replace\(\/\\r\\n\/g, '\\n'\)\)\); \} \/\/ 맥과 같이/.test(readSrc('tools', 'after-pack.js')));
 });
