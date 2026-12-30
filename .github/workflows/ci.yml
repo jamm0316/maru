@@ -81,3 +81,28 @@ jobs:
         run: bash scripts/test-mx.sh
       - name: Test the dev-harness hook
         run: bash scripts/test-devcheck.sh
+
+  # Windows support, stage 1 (docs/specs/platform.md). Runs the platform tests, checks the
+  # POSIX owner/permission shim on a real Windows file system, and packs the app without an installer.
+  windows:
+    name: windows (platform tests + pack)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Platform tests
+        run: node tests/platform-only.js
+      - name: Owner and permission shim on Windows
+        run: node -e "require('./main/platform'); const fs=require('fs'); if (process.getuid() !== fs.statSync('.').uid) process.exit(1); if ((fs.statSync('package.json').mode & 0o022) !== 0) process.exit(2); console.log('shim ok')"
+      # npm ci runs tools/postinstall.js, which rebuilds node-pty for Electron with the runner's build tools.
+      - name: Install dependencies (rebuilds node-pty)
+        run: npm ci
+      - name: Pack the Windows app (no installer)
+        run: node tools/win-prep.js && npx electron-builder --win dir --x64 --publish never

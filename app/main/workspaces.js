@@ -23,6 +23,7 @@ const SYS = require('./system');
 const OPEN = require('./open-past');
 const READ = require('./read-send');
 const KIDS = require('./children');
+const PLAT = require('./platform');
 
 // ---- pty (작업 공간마다 하나) ----
 const FX_DEFS = [{ name: 'blog', state: 'busy', start: true }, { name: 'maru-app', state: 'waiting', start: true }, { name: 'notes', state: 'idle', start: false }]; // 시험 전용 가짜 작업 공간
@@ -84,6 +85,14 @@ function relinkChild(w) {
   if (p.from === 'prev') { w.pendingResume = p.sid; w.prevSid = null; w.startNote = 'resumed'; }
   else if (!p.sid && !w.startNote && !(w.ptyGen > 0) && (w.finalReport || L.validSessionUuid(w.prevSid))) w.startNote = 'failed';
 }
+// 띄울 때 쓸 이어 열기 대상·고르기·새 세션 id(w 를 바꾸지 않는다). 새 세션의 uuid 는 앱이 정한다(--session-id): 그 uuid 가 이 작업 공간의 claudeSid
+function launchPick(w) {
+  const resume = L.validSessionUuid(w.pendingResume) ? w.pendingResume : null; // 할 일 클릭이 정한 이어 열기 대상(검증된 uuid 만). 한 번만 쓴다(다시 시작은 새 세션)
+  const forkLaunch = !!resume && w.pendingFork === true; // 갈래(child R38): resume 은 줄기의 대화
+  const pick = !resume && w.pendingPick === true;
+  const fresh = !resume && !pick && !w.fx && !SMOKE && resumeActive() ? crypto.randomUUID().toLowerCase() : null;
+  return { resume, forkLaunch, pick, fresh };
+}
 // @MX:ANCHOR [shell-spawn-pty] pty 를 띄우고 claude 실행 줄을 쓴다(이어 열기가 실패하면 한 번 새 세션으로 돌아간다)
 // @MX:SPEC docs/specs/app-shell.md
 function spawnPty(w, cols, rows) {
@@ -96,7 +105,7 @@ function spawnPty(w, cols, rows) {
   if (sp.ok && w.space && w.space !== 'me') SPACES.ensureCompanyFirstRun(w.space, w.cwd); // 첫 실행 화면·폴더 신뢰 질문이 회사 세션을 막지 않게
   if (!sp.ok) {
     dropPromptFile(w); w.exited = true; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; w.exitCode = null; w.exitedAt = Date.now();
-    sendToRenderer('pty:data', w.id, '\r\n[maru] ' + tr('space.error') + ' (' + sp.reason + ')\r\n');
+    sendToRenderer('pty:data', w.id, '\r\n[maru] ' + (sp.reason === 'platform' ? tr('platform.noCompany') : tr('space.error') + ' (' + sp.reason + ')') + '\r\n');
     wsChanged(false);
     return false;
   }
@@ -107,9 +116,24 @@ function spawnPty(w, cols, rows) {
   const env = L.ptyEnv({ host: process.env, ws: w.fx ? null : w.id, parentWs: w.parentId, project: w.project, promptFile: ho.env, reqKey, squad: w.origin === 'child' ? w.squad : null, askPub: ASK.askPubHexNow(), spaceVars: sp.env, forkRoot: w.fork === true ? (w.cwdReal || w.cwd) : null }); // Claude Code 호스트 환경을 물려주지 않는다(로그인 셸이 프로필의 사용자 설정은 다시 읽는다)
   if (ho.deleteFile) dropPromptFile(w); // 승인 뒤 래퍼를 못 쓰게 됐다: 전달 파일은 지우고 같은 내용을 입력줄에(Enter 는 사용자가)
   const sid = L.newSessionId(() => crypto.randomUUID()); // 셸 env 에는 넣지 않고 claude 실행 명령에만 붙인다
+  relinkChild(w); // 하위 세션의 원래 대화를 다시 찾는다(child R19): launchPick 보다 먼저
+  const pre = launchPick(w); // 이어 열기·고르기·새 세션 id 를 띄우기 전에 정한다(윈도우는 셸 없이 claude 를 바로 띄워서 인자가 먼저 있어야 한다, platform R2)
   let self;
   try {
-    self = pty.spawn(shellBin, ['-l'], { name: 'xterm-256color', cols, rows, cwd: w.cwd, env });
+    if (PLAT.isWin()) { // 윈도우: 로그인 셸이 없다. claude 를 바로 띄우고, 시험·스모크만 cmd.exe 를 띄운다
+      const bin = w.fx || SMOKE ? null : PLAT.findWinClaude();
+      const spec = w.fx || SMOKE ? { file: PLAT.winComspec(), args: [], env: {} } : L.winLaunchSpec({ claudeBin: bin, comspec: PLAT.winComspec(), sid, resumeId: pre.resume, freshId: pre.fresh, pick: pre.pick, fork: pre.forkLaunch, spaceVars: sp.env });
+      if (!spec || !spec.file) {
+        dropPromptFile(w); w.exited = true; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; w.exitCode = null; w.exitedAt = Date.now();
+        sendToRenderer('pty:data', w.id, '\r\n[maru] ' + tr(pre.forkLaunch ? 'platform.noFork' : 'platform.noClaude') + '\r\n');
+        wsChanged(false);
+        return false;
+      }
+      const wenv = { ...env, ...spec.env };
+      const pk = Object.keys(wenv).find((k) => k.toUpperCase() === 'PATH') || 'PATH'; // 윈도우 환경 이름은 대소문자를 가리지 않는다(Path): 있던 이름에 쓴다
+      wenv[pk] = L.winChildPath({ current: wenv[pk], claudeBin: bin }); // PATH 밖에서 찾은 claude 폴더를 맨 뒤에 붙인다
+      self = pty.spawn(spec.file, spec.args, { name: 'xterm-256color', cols, rows, cwd: w.cwd, env: wenv });
+    } else self = pty.spawn(shellBin, ['-l'], { name: 'xterm-256color', cols, rows, cwd: w.cwd, env });
   } catch { dropPromptFile(w); w.exited = true; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; w.exitCode = null; w.exitedAt = Date.now(); wsChanged(false); return false; } // 앞 pty 의 표지를 남기지 않는다(남기면 띄우지도 못한 pty 가 끝남으로 보인다)
   w.startHandoff = !!ho.env; w.startSeen = false; w.startStuck = false; w.startWait = false; w.startNoted = false; w.startAsk = false; w.startBox = false; w.startPickAt = 0; w.trustTries = 0; // 프롬프트 파일을 넘겨 띄웠나(R34 시작 멈춤 판정). 새로 띄우면 멈춤 표시를 푼다
   w.spawnPromptFile = ho.env; w.childPromptFile = null; w.reqKey = reqKey; // 래퍼가 읽고 지운다. 아직 남아 있으면 끝날 때 앱이 지운다
@@ -118,12 +142,11 @@ function spawnPty(w, cols, rows) {
   ST.removeStateFile(w);
   w.readFills = []; // 읽기 화면 "채울 글 띠": pty 가 새로 뜨면 비운다
   w.sessionId = sid; w.term = self; w.exited = false; w.bracketed = false; w.seqTail = ''; w.lastOutputAt = 0; w.escAt = 0; w.staleRecAt = 0; w.subsCutoff = 0; w.stopOkAt = 0; w.stopInN = 0; w.stopTerm = null; w.stopReqAt = 0;
-  relinkChild(w);
-  const resume = L.validSessionUuid(w.pendingResume) ? w.pendingResume : null; // 할 일 클릭이 정한 이어 열기 대상(검증된 uuid 만). 한 번만 쓴다(다시 시작은 새 세션)
-  const forkLaunch = !!resume && w.pendingFork === true; w.pendingFork = false; // 갈래(child R38): resume 은 줄기의 대화. 새 대화 id 는 Claude 가 정하고 훅이 알려 준다(syncHookSids)
+  const resume = pre.resume; // 할 일 클릭이 정한 이어 열기 대상(검증된 uuid 만). 한 번만 쓴다(다시 시작은 새 세션)
+  const forkLaunch = pre.forkLaunch; w.pendingFork = false; // 갈래(child R38): resume 은 줄기의 대화. 새 대화 id 는 Claude 가 정하고 훅이 알려 준다(syncHookSids)
   w.resumeSid = forkLaunch ? null : resume; w.pendingResume = null; w.startedAt = Date.now(); w.cols = cols; w.rows = rows; w.launchResumed = !!resume;
-  const pick = !resume && w.pendingPick === true; w.pendingPick = false;
-  const fresh = !resume && !pick && !w.fx && !SMOKE && resumeActive() ? crypto.randomUUID().toLowerCase() : null; // 새 세션의 uuid 는 앱이 정한다(--session-id): 그 uuid 가 이 작업 공간의 claudeSid
+  const pick = pre.pick; w.pendingPick = false;
+  const fresh = pre.fresh; // 새 세션의 uuid 는 앱이 정한다(--session-id): 그 uuid 가 이 작업 공간의 claudeSid
   if (forkLaunch) { w.claudeSid = null; w.claudeSidAt = null; } // 줄기의 대화 id 를 갈래의 것으로 적지 않는다(적으면 다음 이어 열기가 줄기 대화에 쓴다)
   else if (resume) { w.claudeSid = resume; w.claudeSidAt = Date.now(); saveWsLater(); } else if (fresh) { w.claudeSid = fresh; w.claudeSidAt = Date.now(); saveWsLater(); } else if (!w.fx) { w.claudeSid = null; w.claudeSidAt = null; }
   if (w.startNote) { w.noteKind = w.startNote; w.noteShownAt = null; w.startNote = null; } // 이어 열었거나 새로 시작한 이유(탭 안내용): 처음 보일 때까지 남고, 보인 뒤 몇 초만 // 앱을 다시 켜며 이어 열었거나 새로 시작한 이유(탭 안내용, 몇 초만)
@@ -168,7 +191,10 @@ function spawnPty(w, cols, rows) {
   // 스모크·시험에서는 claude 대신 echo. 평소에는 claude 가 있을 때만 교체(없으면 셸 유지)
   if (w.fx) { markIn(w, 'boot'); self.write('echo ' + SMOKE_LINE + '; echo fixture-' + w.fx.name + '\r'); writeFxState(w); }
   else if (SMOKE) { markIn(w, 'boot'); self.write('echo ' + SMOKE_LINE + '\r'); }
-  else if (ROOT) { // 래퍼가 있으면 스쿼드를 실은 claude, 없으면 그냥 claude. 이어 열기면 --resume <uuid>
+  else if (PLAT.isWin()) { // 윈도우: claude 는 이미 떴다(platform R2). 맥에서 실행 줄을 쓸 때 세우는 표지를 여기서 세운다
+    w.claudeUp = false; w.claudeUpAt = 0; w.claudeProc = ''; w.sawOff = false; w.typedN = 0; w.startedAt = Date.now();
+    w.watchProc = true; w.sawUp = false; markIn(w, 'boot'); w.sawOnSeen = false; w.launchInAt = w.ptyInAt; w.launchInN = w.ptyInN;
+  } else if (ROOT) { // 래퍼가 있으면 스쿼드를 실은 claude, 없으면 그냥 claude. 이어 열기면 --resume <uuid>
     // claude 위치는 점검과 같은 resolveClaude() 로 정한다(사용자 셸 PATH 에 없는 ~/.local/bin 등). 끝나면 쓴다: 그 사이 pty 가 끝났거나 바뀌었으면(w.term !== self) 쓰지 않는다. 찾지 못하면 예전처럼 PATH 의 claude
     const wrapper = ST.claudeWrapper();
     SYS.withTimeout(SYS.resolveClaude(), 4000, null).then((found) => {

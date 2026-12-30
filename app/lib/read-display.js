@@ -1146,7 +1146,7 @@ const api = {
   MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, MERMAID_COLOR_KEYS,
   mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, PDF_FRAME_URLS, pdfFrameKey, PDF_FRAME_CSP, PDF_BYTES_MAX, pdfAssetName, pdfLinkUrl, OFFICE_QL_EXTS, OFFICE_TU_EXTS, OFFICE_BYTES_MAX, OFFICE_HTML_MAX, OFFICE_TIMEOUT_MS, OFFICE_SHEETS_MAX, qlAttName, htmlUnesc, qlSheetTabs, qlInline, SUB_TYPE_RE, summarizeSubs, validSubFileName,
   parseSubType, SQUADS_MAX, SQUAD_MEMBERS_MAX, SQUAD_NAME_MAX, SQUAD_DESC_MAX, SQUAD_META_MAX_BYTES, SQUAD_MODELS, squadText, parseSquadMeta, squadView,
-  teamChip, matchSubs, squadOpen, claudeLaunchCommand, resolveRoot, parseAgentState, validRecCwd, parseAgentRecord, RC_TAIL_MAX, rcScan, draftStep,
+  teamChip, matchSubs, squadOpen, claudeLaunchCommand, SPACE_LAUNCH_KEYS, resolveRoot, parseAgentState, validRecCwd, parseAgentRecord, RC_TAIL_MAX, rcScan, draftStep,
   RC_MARKER_MS, rcMarkerOk, RC_PENDING_MS, rcView, rcCanSend, rcCanSendConfirmed, rcResendVerdict, RC_FAIL_MAX_MS, rcOnFailed, READ_TOUCH_SRCS, readTouchedKey,
   bgCount, showSubs, agentStatusText, sanitizeHostEnv, refineAgentAt, ESC_IDLE_MS, escInterrupted, ESC_BACK_MS, escBackView, effectiveAgent, isSessionId, validSkillName,
   mergeSkillNames, parseBattery, USAGE_MAX_BYTES, parseUsage, usageLevel, usageView, fmtUsageReset, fmtUsageAge, parseDiskFree, parseLogEvents, mergeBriefing,

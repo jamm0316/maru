@@ -1,0 +1,35 @@
+# 운영체제 차이(윈도우 지원)
+마루 앱이 맥 밖(윈도우)에서도 뜨도록 운영체제마다 갈리는 판정과 맞춤을 한곳에 둔다. 지금은 1단계(개인 칸 베타)의 앱 쪽 바탕이다.
+
+## 약속
+- R1. 운영체제마다 켜는 기능은 `platformFeatures(platform)` 한 곳이 정한다. 맥은 모두 켠다. 윈도우는 캘린더·미리 알림(EventKit), 오피스 미리 보기(Quick Look), 배터리(pmset), 새벽 정리 예약(launchd), 회사 칸, 래퍼(`maru-claude.sh`), 갈래 대화를 끈다. 회사 칸은 Claude Code 샌드박스가 있어야 하는데 샌드박스는 macOS·Linux·WSL2 에만 있다. 모르는 값은 리눅스로 본다.
+- R2. 윈도우는 로그인 셸을 띄우지 않는다. 앱이 claude 를 찾아(`winClaudeCandidates`: PATH 의 claude.exe → `%USERPROFILE%\.local\bin\claude.exe` → npm 의 claude.cmd) `winLaunchSpec` 의 file·args·env 로 pty 에 바로 띄운다. 인자 규칙은 맥 실행 줄과 같다(`--resume` 과 `--session-id` 는 함께 쓰지 않고, 고르기는 다른 id 와 함께 쓰지 않는다). .cmd 는 cmd.exe `/d /c` 로 감싼다. 이어 열기 대상·새 세션 id 는 띄우기 전에 정한다(`launchPick`). claude 를 못 찾으면 띄우지 않고 터미널 자리에 한 줄로 알린다.
+- R3. 윈도우에서는 `main/platform.js` 가 가장 먼저 읽혀 POSIX 소유자·권한 검사를 맞춘다: `process.getuid` 가 없으면 0 을 내게 하고(윈도우 stat 의 uid 와 같다), fs 의 stat 결과에서 그룹·남 쓰기 비트(0o022)를 지운다. 윈도우 권한은 ACL 이 정하고 Node 가 지어낸 mode 는 뜻이 없다. 맥·리눅스에서는 아무것도 바꾸지 않는다.
+- R4. 빌드: 맥은 `npm run dist`(dmg arm64), 윈도우는 `npm run dist:win`(nsis x64). node-pty 의 판은 운영체제마다 다른 쪽을 뺀다(맥 번들은 win32, 윈도우 번들은 darwin). postinstall 은 셸 문법 없이 `tools/postinstall.js` 로 돈다. 윈도우 afterPack 은 서명하지 않고 `payload/VERSION` 만 쓴다.
+- R5. 회사 칸을 윈도우에서 띄우거나 등록하려 하면 `reason: 'platform'` 으로 거절하고 까닭을 화면 문구로 보인다. 개인 계정으로 대신 띄우지 않는다.
+
+## 흐름
+1. `main.js` 가 `main/platform.js` 를 맨 먼저 읽는다(윈도우면 R3 맞춤).
+2. 작업 공간을 띄울 때 `spawnPty` 가 하위 세션의 원래 대화를 찾고(`relinkChild`) `launchPick` 으로 이어 열기·새 id 를 정한다. 둘 다 pty 를 띄우기 전이다.
+3. 윈도우면 `findWinClaude` → `winLaunchSpec` → 찾은 claude 폴더를 PATH 끝에(`winChildPath`) → `pty.spawn(file, args)`. 맥·리눅스면 로그인 셸 → `claudeLaunchCommand` 줄을 쓴다.
+4. 윈도우는 띄운 직후 맥이 실행 줄을 쓴 뒤 세우는 표지(`watchProc`·`startedAt` 등)를 같이 세운다.
+5. 캘린더 읽기·새벽 정리 점검·회사 칸은 `PLAT.features()` 를 보고 꺼진 길로 간다.
+
+## 코드 위치
+| 앵커 | 파일 | 붙일 자리 | 하는 일 |
+|---|---|---|---|
+| platform-features | app/lib/platform.js | `function platformFeatures(` | 운영체제별 기능 켜짐표 |
+| platform-win-launch | app/lib/platform.js | `function winLaunchSpec(` | 윈도우에서 셸 없이 claude 실행 모양 |
+| platform-win-posix-shim | app/main/platform.js | `if (WIN) {` | 윈도우 소유자·권한 검사 맞춤 |
+
+## 파일과 데이터
+- `app/lib/platform.js`(순수 함수), `app/main/platform.js`(맞춤·claude 찾기), `app/tools/postinstall.js`, `app/tools/win-prep.js`(맥 전용 캘린더 도우미 자리에 빈 파일).
+- 환경 변수: `ComSpec`, `APPDATA`, `LOCALAPPDATA`, `PATH`(윈도우).
+
+## 시험
+- `app/tests/platform.js`(`node test.js` 에 포함). 윈도우 CI 잡은 `node tests/platform-only.js` 만 돈다.
+- 시험이 못 보는 것: 실제 윈도우에서 ConPTY 로 claude 가 뜨는지, 훅(bash·python)이 윈도우에서 도는지, 설치 파일이 깔리는지. 윈도우 PC 실측이 필요하다.
+
+## 이력
+- 2026-12-21 윈도우 지원 검토(노션 문서 DB 「윈도우 지원 검토안」), 2026-12-30 사용자 「1단계부터 해봐」.
+- 남은 1단계 일: ⌘ 단축키·표시를 Ctrl 로, 훅·scripts 의 맥 전용 문법(`stat -f`, `date -j`)과 도구 경로, python·Git Bash 찾기, 관리형 홈 풀기, 트레이 아이콘.

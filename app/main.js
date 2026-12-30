@@ -5,6 +5,7 @@
 const { app, ipcMain, powerMonitor, session, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
+require('./main/platform'); // 가장 먼저: 윈도우에서 POSIX 소유자·권한 검사를 맞춘다(platform R3)
 const DIAG = require('./main/diag'); // 맨 먼저: 아래 조각을 읽어 들이다 나는 오류도 기록한다
 const L = require('./lib');
 const MOB = require('./main/mobile'); // 다른 조각보다 먼저: ipcMain.handle 을 감싸 처리기를 적어 둔다(모바일 화면)

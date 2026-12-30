@@ -235,7 +235,7 @@
     spRegBusy = true; $('spr-next').disabled = true;
     let r = null; try { r = await window.maru.spacesRegister(name, chk.slug); } catch (x) { r = null; }
     spRegBusy = false;
-    if (!r || !r.ok) { $('spr-next').disabled = false; $('spr-err').textContent = T('sp.err.' + (r && ['exists', 'bad-slug', 'full'].includes(r.reason) ? r.reason : 'fail')); return; }
+    if (!r || !r.ok) { $('spr-next').disabled = false; $('spr-err').textContent = T('sp.err.' + (r && ['exists', 'bad-slug', 'full', 'platform'].includes(r.reason) ? r.reason : 'fail')); return; }
     await spRefresh(); spSwKey = '';
     closeModal($('dlg-spaces'));
     spLoginBegin(chk.slug, name, false);

@@ -1045,7 +1045,7 @@ t('지난 대화: main 은 세션 uuid 만 받고 폴더를 다시 찾으며 pty
   assert.ok(/dialog\.showOpenDialog/.test(blk) && /w\.pendingPick = true/.test(blk) && !/askConsent/.test(blk));
   assert.ok(/function (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?pastRemember\(w\) \{\s*if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?resumeActive\(\)/.test(blk) && /lstatSync\(L\.transcriptFind\(/.test(blk), '설정이 꺼져 있으면 적지 않고 기록 파일은 존재만 본다');
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?pastRemember\(w\);\s*const tsid = (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?talkSid\(w\); (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?killPty\(w\)/.test(main) && /if \(!on\) (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?pastForget\(\);/.test(main));
-  assert.ok(/const pick = !resume && w\.pendingPick === true; w\.pendingPick = false;/.test(main) && /!resume && !pick && !w\.fx/.test(main));
+  assert.ok(/const pick = !resume && w\.pendingPick === true;/.test(main) && /const pick = pre\.pick; w\.pendingPick = false;/.test(main) && /!resume && !pick && !w\.fx/.test(main));
   assert.ok(/pastOpen: \(sid\) => ipcRenderer\.invoke\('past:open', String\(sid\)\.slice\(0, 64\)\)/.test(pre) && /pastPick: \(\) => ipcRenderer\.invoke\('past:pick'\)/.test(pre));
   const r0 = rend.indexOf('// ---- 지난 대화 창 ----'); const rb = rend.slice(r0, rend.indexOf("window.maru.onOpenPast", r0));
   assert.ok(r0 > 0 && !/innerHTML|readSurfFill|ptyWrite|readSend/.test(rb), '줄은 textContent 로 그리고 입력창을 채우지 않는다');

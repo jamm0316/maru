@@ -22,6 +22,7 @@ const READ = require('./read-send');
 const KIDS = require('./children');
 const TUI = require('./session-tui');
 const INBOX = require('./inbox-setup');
+const PLAT = require('./platform');
 
 // ---- 토큰 장부: 앱이 뒤에서 부른 모델 호출(claude -p --output-format json)의 사용량을 data/logs/tokens.jsonl 에 한 줄 남긴다 ----
 // 돌려주는 값은 결과 글이다(결과 JSON 이 아니면 받은 글 그대로). 장부를 못 써도 호출한 일을 막지 않는다. 숫자와 종류 이름만 적는다
@@ -203,6 +204,7 @@ async function checkHooksFor(space) {
 const checkHooks = () => checkHooksFor('me');
 
 async function checkDream() {
+  if (!PLAT.features().launchd) return row('dream', 'unknown', 'platform.notHere'); // 새벽 정리 예약은 맥 launchd 다(platform R1)
   const r = await exec('/bin/launchctl', ['print', 'gui/' + process.getuid() + '/com.maru.dream'], { timeout: 5000 });
   if (r.code === 0) return row('dream', 'ok', 'dream.ok');
   if (r.code !== null) return row('dream', 'need', 'dream.no', null, ROOT && isFileSafe(path.join(ROOT, 'install.sh')) ? 'install' : undefined);
@@ -470,7 +472,7 @@ function calDayGet(day) {
 let calRun = null;
 function calDropAll() { S.cal = { pending: false, ok: false, events: [] }; calMonths.clear(); calDays.clear(); }
 function readCalendar() {
-  if (!S.profile || !S.profile.calendar) { calDropAll(); S.rem = REM_OFF; for (const ac of calAborts) ac.abort(); calRun = null; remRun = null; return Promise.resolve(); } // 꺼지면 달·하루 캐시·미리 알림도 모두 버리고 진행 중인 도우미 호출은 죽인다
+  if (!S.profile || !S.profile.calendar || !PLAT.features().calendar) { calDropAll(); S.rem = REM_OFF; for (const ac of calAborts) ac.abort(); calRun = null; remRun = null; return Promise.resolve(); } // 꺼지면 달·하루 캐시·미리 알림도 모두 버리고 진행 중인 도우미 호출은 죽인다
   if (FAKE_PROJ) return Promise.resolve();
   if (calRun) return calRun;
   S.cal = { ...S.cal, pending: true };

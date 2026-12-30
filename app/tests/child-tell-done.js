@@ -352,7 +352,7 @@ t('회사 칸 완료 세션: 기록을 못 찾은 재시작을 한 번 거쳐도
     fs.writeFileSync(path.join(root, 'home/data/state/reset-at'), later); assert.deepStrictEqual(g(dec, [kid({})]), dec); // 개인만 초기화: 회사 대화는 그대로
     fs.writeFileSync(path.join(root, 'codata/state/reset-at'), later); assert.strictEqual(g(dec, [kid({})])[0].reason, 'reset');
   }
-  assert.ok(/relinkChild\(w\);\n\s*const resume = /.test(src)); // spawnPty 가 대화를 정하기 바로 앞에서 부른다
+  assert.ok(/relinkChild\(w\);[^\n]*\n\s*const pre = launchPick\(w\);/.test(src) && /const resume = pre\.resume;/.test(src)); // spawnPty 가 대화를 정하기 바로 앞에서 부른다
   assert.ok(/fb === 'fallback'\)[\s\S]{0,400}w\.prevSid = w\.claudeSid/.test(src)); // 이어 열기 실패도 id 를 지우지 않는다
 });
 t('decideRestore: 하위 세션(origin child)은 2일이 지나도 원래 대화로 잇는다(최상위는 그대로 새로 시작)', () => {
