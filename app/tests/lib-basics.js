@@ -1215,6 +1215,8 @@ t('trayIconPath: 개발·패키징 경로', () => {
   assert.strictEqual(L.trayIconPath({ isPackaged: true, resourcesPath: '/R', appDir: '/A' }), '/R/tray/trayTemplate.png');
   assert.strictEqual(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: '/A', frame: 'run2' }), '/A/build/trayRun2Template.png');
   assert.strictEqual(L.trayIconPath({ isPackaged: true, resourcesPath: '/R', appDir: '/A', frame: 'run0' }), '/R/tray/trayRun0Template.png');
+  assert.strictEqual(L.trayIconPath({ isPackaged: true, resourcesPath: '/R', appDir: '/A', frame: 'run1', light: true }), '/R/tray/trayRun1Light.png');
+  assert.strictEqual(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: '/A', light: true }), '/A/build/trayLight.png');
   for (const frame of ['sit', 'run4', '../x', null]) assert.strictEqual(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: '/A', frame }), '/A/build/trayTemplate.png');
 });
 t('trayFrame·trayAnimates: 일하는 작업 공간이 있으면 달리고 없으면 앉는다', () => {
@@ -1229,6 +1231,7 @@ t('trayFrame·trayAnimates: 일하는 작업 공간이 있으면 달리고 없�
   assert.strictEqual(L.trayAnimates(['busy'], true), false);
   assert.strictEqual(L.trayAnimates(['waiting', 'idle'], false), false);
   for (const f of L.TRAY_FRAME_NAMES) assert.ok(fs.existsSync(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: APP_DIR, frame: f })), f);
+  for (const f of L.TRAY_FRAME_NAMES) assert.ok(fs.existsSync(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: APP_DIR, frame: f, light: true })), f + ' light');
   assert.strictEqual(L.TRAY_FRAME_NAMES.length, L.TRAY_RUN_N + 1);
   assert.strictEqual(L.trayFrame(['idle'], 3, true), 'sit');
   assert.strictEqual(L.trayAnimates(null, false), false); assert.strictEqual(L.trayAnimates([], false), false);
@@ -1236,7 +1239,7 @@ t('trayFrame·trayAnimates: 일하는 작업 공간이 있으면 달리고 없�
   const bytes = L.TRAY_FRAME_NAMES.map((f) => fs.readFileSync(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: APP_DIR, frame: f })).toString('base64'));
   assert.strictEqual(new Set(bytes).size, bytes.length, '트레이 장면 가운데 같은 그림이 있다');
 });
-const TRAY_FILES = ['trayTemplate', 'trayRun0Template', 'trayRun1Template', 'trayRun2Template', 'trayRun3Template'].flatMap((b) => [b + '.png', b + '@2x.png']);
+const TRAY_FILES = ['trayTemplate', 'trayRun0Template', 'trayRun1Template', 'trayRun2Template', 'trayRun3Template', 'trayLight', 'trayRun0Light', 'trayRun1Light', 'trayRun2Light', 'trayRun3Light'].flatMap((b) => [b + '.png', b + '@2x.png']);
 t('트레이 아이콘 파일: 26x18·52x36 PNG, 패키징 설정에 포함', () => {
   const png = (f) => { const b = fs.readFileSync(path.join(APP_DIR, 'build', f)); assert.strictEqual(b.toString('latin1', 1, 4), 'PNG'); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
   for (const f of TRAY_FILES) assert.deepStrictEqual(png(f), f.includes('@2x') ? [52, 36] : [26, 18], f);
@@ -1266,10 +1269,10 @@ t('아이콘 파일: icon.png 1024px, icns 머리글, 트레이 PNG 는 검정+�
   assert.deepStrictEqual([big.readUInt32BE(16), big.readUInt32BE(20)], [1024, 1024]);
   assert.strictEqual(fs.readFileSync(path.join(APP_DIR, 'build', 'icon.icns')).toString('latin1', 0, 4), 'icns');
   for (const f of TRAY_FILES) {
-    const px = dec(f); let on = 0;
+    const px = dec(f); let on = 0; const ink = f.includes('Light') ? 255 : 0; // 윈도우 어두운 작업 표시줄용은 흰색(platform R8)
     for (let i = 0; i < px.length; i += 4) {
       const a = px[i + 3];
-      assert.ok(a === 0 || (a === 255 && px[i] === 0 && px[i + 1] === 0 && px[i + 2] === 0), f + ' 에 검정·투명 외의 값이 있다');
+      assert.ok(a === 0 || (a === 255 && px[i] === ink && px[i + 1] === ink && px[i + 2] === ink), f + ' 에 ' + (ink ? '흰색' : '검정') + '·투명 외의 값이 있다');
       if (a) on++;
     }
     assert.ok(on > px.length / 4 / 6, f + ' 에 그림이 거의 없다');

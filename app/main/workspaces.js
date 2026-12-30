@@ -657,17 +657,30 @@ let traySig = '';
 // 장면 이름 → 그림. 달리는 동안만 타이머가 돈다.
 const trayImgs = {};
 let trayTimer = null, trayTick = 0, trayShown = '';
+// 맥은 템플릿 그림(운영체제가 칠함). 윈도우는 작업 표시줄이 어두우면 흰 그림, 밝으면 검은 그림(platform R8)
+function trayLight() {
+  if (process.platform !== 'win32') return false;
+  try { return nativeTheme.shouldUseDarkColorsForSystemIntegratedUI !== false; } catch { return true; }
+}
+function loadTrayImgs() {
+  const light = trayLight();
+  for (const frame of L.TRAY_FRAME_NAMES) {
+    const img = nativeImage.createFromPath(L.trayIconPath({ isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, appDir: APP_DIR, frame, light }));
+    if (img.isEmpty()) { delete trayImgs[frame]; continue; }
+    if (process.platform === 'darwin') img.setTemplateImage(true);
+    trayImgs[frame] = img;
+  }
+}
 function createTray() {
   try {
-    for (const frame of L.TRAY_FRAME_NAMES) {
-      const img = nativeImage.createFromPath(L.trayIconPath({ isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, appDir: APP_DIR, frame }));
-      if (img.isEmpty()) continue;
-      img.setTemplateImage(true);
-      trayImgs[frame] = img;
-    }
+    loadTrayImgs();
     if (!trayImgs.sit) return;
     S.tray = new Tray(trayImgs.sit);
     trayShown = 'sit';
+    if (process.platform === 'win32') {
+      S.tray.on('click', () => { try { S.tray.popUpContextMenu(); } catch { /* 메뉴를 못 띄워도 앱은 동작한다 */ } }); // 윈도우는 왼쪽 누름에 메뉴가 안 뜬다
+      nativeTheme.on('updated', () => { try { loadTrayImgs(); const f = trayShown; trayShown = ''; traySetFrame(f); } catch { /* 그대로 둔다 */ } });
+    }
     refreshTray(true);
   } catch { S.tray = null; } // 트레이 없이도 앱은 동작한다
 }

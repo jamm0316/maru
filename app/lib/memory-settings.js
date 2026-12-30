@@ -553,9 +553,11 @@ function trayFrame(states, tick, reduced) {
 // 장면을 바꾸는 타이머가 돌아야 하는가
 const trayAnimates = (states, reduced) => !reduced && trayFrame(states, 0, false) !== 'sit';
 // 트레이 아이콘 경로: 개발에서는 app/build, 패키징에서는 Resources/tray (extraResources). frame 을 모르면 앉은 그림
-function trayIconPath({ isPackaged, resourcesPath, appDir, frame }) {
+// light: 흰 그림(윈도우 어두운 작업 표시줄). 맥은 검은 템플릿 그림을 운영체제가 칠한다(platform R8)
+function trayIconPath({ isPackaged, resourcesPath, appDir, frame, light }) {
   const path = require('path');
-  const name = /^run[0-3]$/u.test(String(frame)) ? 'trayRun' + String(frame).slice(3) + 'Template.png' : 'trayTemplate.png';
+  const kind = light ? 'Light' : 'Template';
+  const name = /^run[0-3]$/u.test(String(frame)) ? 'trayRun' + String(frame).slice(3) + kind + '.png' : 'tray' + kind + '.png';
   return isPackaged ? path.join(resourcesPath, 'tray', name) : path.join(appDir, 'build', name);
 }
 
