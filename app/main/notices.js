@@ -80,7 +80,7 @@ function turnEnded(w, ux) {
   if (!live() || !w) return;
   const RS = require('./read-send');
   let lines = null; try { lines = RS.noticeLinesOf(w); } catch { lines = null; }
-  let say = ''; try { say = RS.noticeSayOf(w); } catch { say = ''; }
+  let say = null; try { say = RS.noticeSayOf(w); } catch { say = null; }
   let opener = null; try { opener = RS.noticeOpenerOf(w); } catch { opener = null; }
   const cls = L.noticeTurnClass(turnFacts(w, ux, opener));
   let wsLv = L.noticeWsLevel(cls, wsPrefs()[w.id]); // 세션별 설정이 있으면 그 단계를 알림에 찍는다(R16)

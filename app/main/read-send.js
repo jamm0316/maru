@@ -49,7 +49,7 @@ function noticeLinesOf(w) {
   return e.nl;
 }
 // 폰 푸시 본문(mobile R33)
-function noticeSayOf(w) { const e = talkTailOf(w, true); return e && e.buf ? L.noticeTurnSay(e.buf) : ''; }
+function noticeSayOf(w) { const e = talkTailOf(w, true); return e && e.buf ? L.noticeTurnSay(e.buf) : null; }
 // 알림 종류(notices R13): 답을 시작한 사용자 기록 { by, at }
 function noticeOpenerOf(w) {
   const e = talkTailOf(w, true);

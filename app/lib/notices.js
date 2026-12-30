@@ -183,20 +183,23 @@ function noticeTurnLines(tailText) {
     return title ? { l1: title, l2: clip(first, NOTICE_LINE_MAX) } : { l1: clip(first, NOTICE_LINE_MAX), l2: '' };
   } catch { return null; }
 }
-// 폰 푸시 본문(mobile R33): 마지막 답의 말을 이어 붙인 미리 보기. 문장이 끝난 줄은 띄어 잇고, 제목·목록 줄은 줄을 바꾼다. 답이 아니거나 비밀처럼 보이면 ''
+// 폰 푸시 본문(mobile R33): 마지막 답의 말을 이어 붙인 미리 보기. 문장이 끝난 줄은 띄어 잇고, 제목·목록 줄은 줄을 바꾼다. 비밀처럼 보이는 줄은 뺀다. 말로 읽히는 줄이 없으면 null(그때는 알림의 첫 줄을 쓴다)
 const NOTICE_SAY_MAX = 160;
 function noticeTurnSay(tailText) {
   try {
-    if (typeof tailText !== 'string') return '';
+    if (typeof tailText !== 'string') return null;
     const c = talkLine(talkDropMarks(tailText).trimEnd().split('\n').pop());
-    if (!c || c.lost || c.role !== 'assistant' || !c.text) return '';
-    const text = c.text.replace(/<!--[\s\S]*?-->/g, '').replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1');
+    if (!c || c.lost || c.role !== 'assistant' || !c.text) return null;
+    const text = c.text.replace(/<!--[\s\S]*?-->/g, '').replace(/!?\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1')
+      .replace(/^.*\|.*\n[ \t]*:?-+:?[ \t]*\|[-:| \t]*(?:\n.*\|.*)*/gm, '') // 앞 막대가 없는 표
+      .replace(/^(?: {4}|\t)(?!\s*(?:[-*+]|\d+[.)])\s).*$/gm, ''); // 들여쓴 코드(안쪽 목록은 둔다)
+    const said = talkSayLines(text, 12); if (!said.length) return null;
     let s = '';
-    for (const l of talkSayLines(text, 12)) s += (!s ? '' : /[.!?…。~)\p{Extended_Pictographic}\uFE0F]$/u.test(s) ? ' ' : '\n') + l;
+    for (const l of said.filter((x) => !looksSecret(x))) s += (!s ? '' : /[.!?…。~)\p{Extended_Pictographic}\uFE0F]$/u.test(s) ? ' ' : '\n') + l;
     if (!s || looksSecret(s)) return '';
     const cps = Array.from(s);
     return cps.length > NOTICE_SAY_MAX ? cps.slice(0, NOTICE_SAY_MAX - 1).join('').trimEnd() + '…' : s;
-  } catch { return ''; }
+  } catch { return null; }
 }
 // 답을 시작한 사용자 기록(답의 마지막 기록 앞에서 가장 가까운 사용자 줄): { by, at } | null.
 // by: 'user'(사람이 쓴 글로 보임) | 'tell'(마루의 이어 지시) | 'wake'·'idle'(하위 세션 보고) | 'task'(뒤 작업 끝남) | 'agent'(다른 에이전트의 글)

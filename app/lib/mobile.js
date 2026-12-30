@@ -144,7 +144,7 @@ function mobilePushPick(n, dev) {
   if (!n || typeof n !== 'object' || n.kind !== 'turn' || !dev || !mobilePushSubOk(dev.push)) return null;
   const k = n.cls === 'wait' || (!n.cls && n.wait === true) ? 'wait' : n.cls === 'mine' ? 'done' : null;
   if (!k || !mobileSpaceOk(n.space || 'me', dev)) return null;
-  return { k, n: typeof n.name === 'string' ? n.name.slice(0, 80) : '', ws: typeof n.ws === 'string' ? n.ws.slice(0, 64) : '', b: String(n.say || n.l1 || '').slice(0, 400) };
+  return { k, n: typeof n.name === 'string' ? n.name.slice(0, 80) : '', ws: typeof n.ws === 'string' ? n.ws.slice(0, 64) : '', b: String((typeof n.say === 'string' ? n.say : n.l1) || '').slice(0, 400) };
 }
 // 폰이 보낸 사진(base64)을 바이트로. JPEG·PNG 머리만, 3MB 까지(폰이 긴 변 2048 로 줄여 보낸다). node 에서만 쓴다(main 의 판정)
 const MOBILE_ATT_MAX = 4; const MOBILE_IMG_MAX = 3 * 1024 * 1024;
